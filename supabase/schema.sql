@@ -1,0 +1,66 @@
+-- SEOpardy · Inbound Marketing y SEO (UNIR)
+-- Ejecutar UNA VEZ en el SQL Editor de Supabase (pegar todo y Run).
+
+create table if not exists teams (
+  id uuid primary key default gen_random_uuid(),
+  name text not null unique,
+  score int not null default 0,
+  group_num int not null default 1 check (group_num in (1, 2)),
+  is_finalist boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists members (
+  id uuid primary key default gen_random_uuid(),
+  team_id uuid not null references teams(id) on delete cascade,
+  name text not null,
+  created_at timestamptz not null default now(),
+  unique (team_id, name)
+);
+
+create table if not exists game_state (
+  id int primary key default 1 check (id = 1),
+  round int not null default 1 check (round in (1, 2, 3)),
+  phase text not null default 'lobby',
+  current_question_id text,
+  buzzed_team_id uuid,
+  buzzed_member_name text,
+  locked_out jsonb not null default '[]',
+  used jsonb not null default '[]',
+  daily_doubles jsonb not null default '[]',
+  dd_wager int,
+  dd_team_id uuid,
+  question_counter int not null default 0,
+  last_result text,
+  revealed_answer text,
+  revealed_explanation text,
+  final_ready jsonb not null default '{"wagers":[],"answers":[]}',
+  final_results jsonb,
+  updated_at timestamptz not null default now()
+);
+
+-- Apuestas y respuestas secretas de la Apuesta Final (solo servidor).
+create table if not exists final_submissions (
+  team_id uuid primary key references teams(id) on delete cascade,
+  wager int,
+  answer text,
+  updated_at timestamptz not null default now()
+);
+
+insert into game_state (id) values (1) on conflict do nothing;
+
+-- Seguridad: lectura pública (anon) en tablas de estado/equipos; escritura solo con service role.
+-- final_submissions NO tiene política de lectura pública para mantener secretas apuestas y respuestas.
+alter table teams enable row level security;
+alter table members enable row level security;
+alter table game_state enable row level security;
+alter table final_submissions enable row level security;
+
+create policy "lectura publica teams" on teams for select using (true);
+create policy "lectura publica members" on members for select using (true);
+create policy "lectura publica game_state" on game_state for select using (true);
+
+-- Tiempo real: publicar cambios de las tres tablas públicas.
+alter publication supabase_realtime add table teams;
+alter publication supabase_realtime add table members;
+alter publication supabase_realtime add table game_state;
