@@ -96,3 +96,8 @@ begin
     alter publication supabase_realtime add table game_state;
   end if;
 end $$;
+
+-- Permisos explícitos de tabla en PostgreSQL (evita error 42501 permission denied en proyectos nuevos).
+grant usage on schema public to anon, authenticated, service_role;
+grant select on table public.teams, public.members, public.game_state to anon, authenticated;
+grant all privileges on table public.teams, public.members, public.game_state, public.final_submissions to service_role;
