@@ -1,5 +1,5 @@
 -- SEOpardy · Inbound Marketing y SEO (UNIR)
--- Ejecutar UNA VEZ en el SQL Editor de Supabase (pegar todo y Run).
+-- Idempotente: puede ejecutarse en un proyecto nuevo o re-ejecutarse sin errores.
 
 create table if not exists teams (
   id uuid primary key default gen_random_uuid(),
@@ -9,6 +9,9 @@ create table if not exists teams (
   is_finalist boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+alter table teams add column if not exists group_num int not null default 1;
+alter table teams add column if not exists is_finalist boolean not null default false;
 
 create table if not exists members (
   id uuid primary key default gen_random_uuid(),
@@ -39,6 +42,10 @@ create table if not exists game_state (
   updated_at timestamptz not null default now()
 );
 
+alter table game_state add column if not exists revealed_explanation text;
+alter table game_state add column if not exists final_ready jsonb not null default '{"wagers":[],"answers":[]}';
+alter table game_state add column if not exists final_results jsonb;
+
 -- Apuestas y respuestas secretas de la Apuesta Final (solo servidor).
 create table if not exists final_submissions (
   team_id uuid primary key references teams(id) on delete cascade,
@@ -56,11 +63,36 @@ alter table members enable row level security;
 alter table game_state enable row level security;
 alter table final_submissions enable row level security;
 
+drop policy if exists "lectura publica teams" on teams;
 create policy "lectura publica teams" on teams for select using (true);
+
+drop policy if exists "lectura publica members" on members;
 create policy "lectura publica members" on members for select using (true);
+
+drop policy if exists "lectura publica game_state" on game_state;
 create policy "lectura publica game_state" on game_state for select using (true);
 
--- Tiempo real: publicar cambios de las tres tablas públicas.
-alter publication supabase_realtime add table teams;
-alter publication supabase_realtime add table members;
-alter publication supabase_realtime add table game_state;
+-- Tiempo real: publicar cambios de las tres tablas públicas (seguro si ya existían).
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'teams'
+  ) then
+    alter publication supabase_realtime add table teams;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'members'
+  ) then
+    alter publication supabase_realtime add table members;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'game_state'
+  ) then
+    alter publication supabase_realtime add table game_state;
+  end if;
+end $$;
