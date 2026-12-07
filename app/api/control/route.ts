@@ -68,8 +68,15 @@ async function addScore(teamId: string, delta: number): Promise<number> {
 
 export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
-  const password = req.headers.get("x-admin-password") ?? "";
-  if (!process.env.ADMIN_PASSWORD || password !== process.env.ADMIN_PASSWORD) {
+  const password = (req.headers.get("x-admin-password") ?? "").trim();
+  const adminPassword = (process.env.ADMIN_PASSWORD ?? "").trim();
+  if (!adminPassword) {
+    return NextResponse.json(
+      { error: "Falta configurar ADMIN_PASSWORD en las variables del servidor" },
+      { status: 500 }
+    );
+  }
+  if (password !== adminPassword) {
     return unauthorized();
   }
 

@@ -42,7 +42,7 @@ export default function ControlPage() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-admin-password": password,
+          "x-admin-password": password.trim(),
         },
         body: JSON.stringify({ action, ...extra }),
       });
@@ -96,13 +96,30 @@ export default function ControlPage() {
 
   async function login() {
     setAuthError("");
-    const d = await api("login");
-    if (d) {
-      sessionStorage.setItem("jeo-admin", password);
-      setDailyDoubles(d.dailyDoubles ?? []);
+    setBusy(true);
+    setMsg("");
+    try {
+      const res = await fetch("/api/control", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-password": password.trim(),
+        },
+        body: JSON.stringify({ action: "login" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAuthError(data.error ?? `Error (${res.status})`);
+        return;
+      }
+      sessionStorage.setItem("jeo-admin", password.trim());
+      setDailyDoubles(data.dailyDoubles ?? []);
       setAuthed(true);
-    } else {
-      setAuthError("Contraseña incorrecta");
+      refetch();
+    } catch {
+      setAuthError("Error de conexión con el servidor");
+    } finally {
+      setBusy(false);
     }
   }
 
