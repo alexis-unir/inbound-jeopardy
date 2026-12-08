@@ -1,7 +1,23 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Scoreboard } from "@/lib/components";
+import {
+  BrandLogo,
+  IconBell,
+  IconBolt,
+  IconCheck,
+  IconClock,
+  IconGamepad,
+  IconHand,
+  IconLock,
+  IconMic,
+  IconPause,
+  IconStar,
+  IconTrophy,
+  IconX,
+} from "@/lib/icons";
 import { FINAL_QUESTION, getQuestion, type Letter } from "@/lib/questions";
 import { getActiveTeams, getRotationActiveMember, isTeamActiveInRound } from "@/lib/types";
 import { sounds, unlockAudio, useGame, usePresence } from "@/lib/useGame";
@@ -12,7 +28,7 @@ const LETTERS: Letter[] = ["a", "b", "c", "d"];
 function TeamLogoBar() {
   return (
     <div className="team-logo-bar">
-      <span className="seopardy-logo-text impact">SEOpardy</span>
+      <BrandLogo size="sm" />
     </div>
   );
 }
@@ -170,13 +186,12 @@ export default function EquipoPage() {
 
   async function buzz(relay = false) {
     if (!session || !state) return;
-    // Respuesta inmediata en 0ms si aún no se abre el buzzer (sin bloquear buzzInFlight con red).
     if (state.phase === "question") {
       navigator.vibrate?.(15);
       setFeedback(
         relay
-          ? "⏳ Espera a que el moderador habilite el buzzer para tomar el relevo"
-          : "⏳ El buzzer aún no está abierto — ¡atentos a la señal!"
+          ? "Espera a que el moderador habilite el buzzer para tomar el relevo."
+          : "El buzzer aún no está abierto — atentos a la señal."
       );
       return;
     }
@@ -185,7 +200,7 @@ export default function EquipoPage() {
 
     buzzInFlight.current = true;
     setSendingBuzz(true);
-    setFeedback("⚡ Enviando…");
+    setFeedback("Enviando señal…");
     navigator.vibrate?.(35);
 
     try {
@@ -196,23 +211,23 @@ export default function EquipoPage() {
       });
       const data = await res.json();
       if (data.ok) {
-        setFeedback(relay ? "🎉 ¡Relevo exitoso! Ganaron la palabra" : "🎉 ¡Ganaron la palabra!");
+        setFeedback(relay ? "Relevo exitoso — ganaron la palabra." : "Ganaron la palabra.");
         sounds.play("buzzerPress");
       } else if (data.reason === "too_late") {
-        setFeedback("⚡ Otro equipo picó primero");
+        setFeedback("Otro equipo picó primero.");
       } else if (data.reason === "closed") {
-        setFeedback("⏳ El buzzer aún no está abierto — ¡atentos a la señal!");
+        setFeedback("El buzzer aún no está abierto — atentos a la señal.");
       } else if (data.reason === "not_your_turn") {
-        setFeedback(`⏳ Le toca picar a ${data.activeName}`);
+        setFeedback(`Le toca picar a ${data.activeName}.`);
       } else if (data.reason === "locked") {
-        setFeedback("🚫 Su equipo ya falló esta pregunta");
+        setFeedback("Su equipo ya falló esta pregunta.");
       } else if (data.reason === "not_in_round") {
-        setFeedback("⏳ Tu equipo no juega en esta ronda");
+        setFeedback("Tu equipo no juega en esta ronda.");
       } else if (data.error) {
         setFeedback(data.error);
       }
     } catch {
-      setFeedback("Error de conexión — intenten de nuevo");
+      setFeedback("Error de conexión — intenten de nuevo.");
     } finally {
       buzzInFlight.current = false;
       setSendingBuzz(false);
@@ -232,7 +247,7 @@ export default function EquipoPage() {
       const data = await res.json();
       if (!res.ok) setFinalMsg(data.error ?? "Error al guardar apuesta");
       else {
-        setFinalMsg(`✅ Apuesta secreta registrada: ${data.wager} pts`);
+        setFinalMsg(`Apuesta secreta registrada: ${data.wager} pts`);
         refetch();
       }
     } catch {
@@ -256,7 +271,7 @@ export default function EquipoPage() {
       if (!res.ok) setFinalMsg(data.error ?? "Error al enviar respuesta");
       else {
         setChosenFinalLetter(letter);
-        setFinalMsg(`✅ Respuesta "${letter.toUpperCase()}" enviada en secreto`);
+        setFinalMsg(`Respuesta "${letter.toUpperCase()}" enviada en secreto`);
         refetch();
       }
     } catch {
@@ -274,36 +289,41 @@ export default function EquipoPage() {
   // ── Registro ────────────────────────────────────────────────────────
   if (!session) {
     return (
-      <main className="container center-col" style={{ minHeight: "100vh", justifyContent: "center", maxWidth: 420 }}>
-        <TeamLogoBar />
-        <h1 className="title-gold" style={{ fontSize: "2rem" }}>Únete al juego</h1>
-        <p className="muted" style={{ textAlign: "center" }}>
-          Si tu equipo ya existe, escribe exactamente el mismo nombre para unirte a él.
-        </p>
-        <input
-          className="text-input"
-          placeholder="Nombre del equipo"
-          value={teamName}
-          maxLength={30}
-          onChange={(e) => setTeamName(e.target.value)}
-        />
-        <input
-          className="text-input"
-          placeholder="Tu nombre"
-          value={memberName}
-          maxLength={30}
-          onChange={(e) => setMemberName(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && join()}
-        />
-        {error && <p style={{ color: "#ff8080", fontWeight: 700, textAlign: "center" }}>{error}</p>}
-        <button
-          className="btn gold"
-          style={{ width: "100%", padding: 14, fontSize: "1.2rem" }}
-          disabled={joining || !teamName.trim() || !memberName.trim()}
-          onClick={join}
-        >
-          {joining ? "Uniéndose…" : "Entrar"}
-        </button>
+      <main className="container center-col" style={{ minHeight: "100dvh", justifyContent: "center", maxWidth: 420 }}>
+        <BrandLogo size="md" />
+        <div className="panel center-col" style={{ width: "100%", gap: 12, padding: 20 }}>
+          <div style={{ textAlign: "center" }}>
+            <h1 className="title-gold" style={{ fontSize: "1.65rem" }}>Únete al juego</h1>
+            <p className="muted" style={{ fontSize: "0.88rem", marginTop: 4 }}>
+              Si tu equipo ya existe, escribe el mismo nombre para unirte a él.
+            </p>
+          </div>
+          <input
+            className="text-input"
+            placeholder="Nombre del equipo"
+            value={teamName}
+            maxLength={30}
+            onChange={(e) => setTeamName(e.target.value)}
+          />
+          <input
+            className="text-input"
+            placeholder="Tu nombre"
+            value={memberName}
+            maxLength={30}
+            onChange={(e) => setMemberName(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && join()}
+          />
+          {error && <p style={{ color: "#fca5a5", fontWeight: 700, textAlign: "center", fontSize: "0.9rem" }}>{error}</p>}
+          <button
+            className="btn gold"
+            style={{ width: "100%", padding: 13, fontSize: "1.05rem" }}
+            disabled={joining || !teamName.trim() || !memberName.trim()}
+            onClick={join}
+          >
+            <IconGamepad size={19} />
+            <span>{joining ? "Uniéndose…" : "Entrar al equipo"}</span>
+          </button>
+        </div>
       </main>
     );
   }
@@ -317,80 +337,98 @@ export default function EquipoPage() {
 
   let statusText = "Esperando al moderador…";
   let statusClass = "closed";
+  let statusIcon: ReactNode = <IconClock size={18} />;
+
   if (state) {
     if (state.phase === "lobby") {
-      statusText = "🔍 SEOpardy está por comenzar — escuchen las reglas del moderador";
+      statusText = "SEOpardy está por comenzar — escuchen las reglas";
+      statusIcon = <IconClock size={18} />;
     } else if (state.phase === "game_over") {
-      statusText = "🏁 ¡Fin del juego! Miren el ranking en pantalla";
+      statusText = "Fin del juego — miren el ranking en pantalla";
+      statusIcon = <IconTrophy size={18} />;
     } else if (myTeam && !isActiveInRound && state.phase !== "final_revealed") {
+      statusIcon = <IconClock size={18} />;
       if (state.round === 1) {
-        statusText = "⏳ Ronda 1 en curso (Grupo 1) — tu equipo juega en la Ronda 2";
+        statusText = "Ronda 1 en curso (Grupo 1) — tu equipo juega en la Ronda 2";
       } else if (state.round === 2 && myTeam.is_finalist) {
-        statusText = "🏆 ¡Clasificaron a la Gran Final (Ronda 3)! Esperen a que termine la Ronda 2";
+        statusText = "Clasificaron a la Gran Final (Ronda 3) — esperen la Ronda 2";
+        statusIcon = <IconTrophy size={18} />;
       } else if (state.round === 2) {
-        statusText = "⏳ Ronda 2 en curso (Grupo 2) — gracias por participar en la Ronda 1";
+        statusText = "Ronda 2 en curso (Grupo 2) — gracias por participar";
       } else {
-        statusText = "🏆 Gran Final (Ronda 3) en curso — disfruten el cierre";
+        statusText = "Gran Final (Ronda 3) en curso — disfruten el cierre";
       }
     } else {
       switch (state.phase) {
         case "board":
-          statusText = `Ronda ${state.round} — elijan casilla (díganla al moderador)`;
+          statusText = `Ronda ${state.round} — elijan casilla al moderador`;
+          statusIcon = <IconGamepad size={18} />;
           break;
         case "question":
+          statusIcon = <IconLock size={18} />;
           statusText = q
             ? q.kind === "tiebreaker"
-              ? "⚖️ Pregunta de desempate — buzzer aún cerrado"
+              ? "Pregunta de desempate — buzzer aún cerrado"
               : `Pregunta de ${q.value} pts — buzzer aún cerrado`
             : "Pregunta en curso";
           break;
         case "buzzer_open":
           if (isLocked) {
-            statusText = "🚫 Su equipo ya falló esta pregunta";
+            statusText = "Su equipo ya falló esta pregunta";
+            statusIcon = <IconX size={18} />;
           } else if (buzzerMode === "free") {
-            statusText = "🔥 ¡BUZZER LIBRE! ¡Pica cualquiera del equipo!";
+            statusText = "BUZZER LIBRE — ¡pica cualquiera del equipo!";
             statusClass = "open";
+            statusIcon = <IconBolt size={18} />;
           } else if (isMyTurn) {
-            statusText = "🔴 ¡TU TURNO! ¡PICA YA!";
+            statusText = "¡TU TURNO! ¡PICA YA!";
             statusClass = "open";
+            statusIcon = <IconBell size={18} />;
           } else {
+            statusIcon = activeIsOffline ? <IconHand size={18} /> : <IconClock size={18} />;
             statusText = activeIsOffline
-              ? `⚠️ Turno de ${activeMember?.name ?? "…"} (desconectado) — ¡tomen el relevo!`
-              : `⏳ Le toca picar a: ${activeMember?.name ?? "…"}`;
+              ? `Turno de ${activeMember?.name ?? "…"} (desconectado) — tomen el relevo`
+              : `Le toca picar a ${activeMember?.name ?? "…"}`;
           }
           break;
         case "answering":
+          statusIcon = <IconMic size={18} />;
           statusText = weBuzzed
-            ? `🎤 ¡${state.buzzed_member_name} tiene la palabra! Responde en voz alta`
-            : `🎤 Responde el equipo ${buzzedTeam?.name ?? "…"}`;
+            ? `${state.buzzed_member_name} tiene la palabra — responde en voz alta`
+            : `Responde el equipo ${buzzedTeam?.name ?? "…"}`;
           statusClass = weBuzzed ? "answering" : "closed";
           break;
         case "dd_wager":
         case "dd_answering":
+          statusIcon = <IconStar size={18} fill="currentColor" />;
           statusText =
             state.dd_team_id === session.teamId
-              ? "⭐ ¡DOBLE O NADA para su equipo! Anuncien apuesta y respondan"
-              : `⭐ Doble o nada del equipo ${ddTeam?.name ?? "…"}`;
+              ? "DOBLE O NADA para su equipo — anuncien apuesta y respondan"
+              : `Doble o nada del equipo ${ddTeam?.name ?? "…"}`;
           statusClass = state.dd_team_id === session.teamId ? "dd" : "closed";
           break;
         case "revealed":
+          statusIcon = state.last_result === "correct" ? <IconCheck size={18} /> : <IconX size={18} />;
           statusText =
             state.last_result === "correct"
-              ? "✅ ¡Respuesta correcta!"
+              ? "Respuesta correcta"
               : state.last_result === "incorrect"
-              ? "❌ Incorrecta — miren la explicación en pantalla"
+              ? "Incorrecta — miren la explicación en pantalla"
               : "Respuesta revelada en pantalla";
           break;
         case "final_wager":
-          statusText = "🏆 ¡Apuesta Final! Ingresen cuánto apuestan en secreto";
+          statusIcon = <IconTrophy size={18} />;
+          statusText = "Apuesta Final — ingresen cuánto apuestan en secreto";
           statusClass = "answering";
           break;
         case "final_answering":
-          statusText = "🏆 ¡Apuesta Final! Elijan su respuesta (60 segundos)";
+          statusIcon = <IconTrophy size={18} />;
+          statusText = "Apuesta Final — elijan su respuesta (60s)";
           statusClass = "open";
           break;
         case "final_revealed":
-          statusText = "🏆 Resultados de la Apuesta Final en pantalla";
+          statusIcon = <IconTrophy size={18} />;
+          statusText = "Resultados de la Apuesta Final en pantalla";
           break;
       }
     }
@@ -406,37 +444,57 @@ export default function EquipoPage() {
     .filter(Boolean)
     .join(" ");
 
+  const ringClass = [
+    "buzzer-ring",
+    buzzerEnabled ? "live" : state?.phase === "question" && buzzerPressable ? "waiting" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
-    <main className="container center-col" style={{ minHeight: "100vh", maxWidth: 500 }}>
+    <main className="team-shell">
       <TeamLogoBar />
-      <div className="row" style={{ width: "100%", justifyContent: "space-between" }}>
+      <header className="team-header">
         <div>
-          <strong style={{ textTransform: "uppercase" }}>{myTeam?.name ?? session.teamName}</strong>
-          <span className="muted"> · {session.memberName}</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <strong style={{ textTransform: "uppercase", fontSize: "0.98rem" }}>
+              {myTeam?.name ?? session.teamName}
+            </strong>
+            <span className="muted" style={{ fontSize: "0.88rem" }}>· {session.memberName}</span>
+          </div>
           {myTeam && (
             <div className="row" style={{ marginTop: 4, gap: 6 }}>
               <span className="badge">Grupo {myTeam.group_num}</span>
-              {myTeam.is_finalist && <span className="badge gold">🏆 Finalista</span>}
+              {myTeam.is_finalist && (
+                <span className="badge gold">
+                  <IconTrophy size={11} />
+                  <span>Finalista</span>
+                </span>
+              )}
               {selfMember?.is_active === false && (
-                <span className="badge" style={{ background: "rgba(255,150,50,0.25)" }}>⏸️ Turno en pausa</span>
+                <span className="badge" style={{ borderColor: "rgba(245,158,11,0.45)", color: "#fcd34d" }}>
+                  <IconPause size={11} />
+                  <span>En pausa</span>
+                </span>
               )}
             </div>
           )}
         </div>
-        <button className="btn ghost" style={{ padding: "4px 10px", fontSize: "0.8rem" }} onClick={leave}>
+        <button className="btn ghost" style={{ padding: "5px 11px", fontSize: "0.8rem" }} onClick={leave}>
           Salir
         </button>
-      </div>
+      </header>
 
-      <div className={`status-banner ${statusClass}`} style={{ width: "100%" }}>
-        {statusText}
+      <div className={`status-banner ${statusClass}`}>
+        {statusIcon}
+        <span>{statusText}</span>
       </div>
 
       {/* Apuesta final: fase de apuesta */}
       {state?.phase === "final_wager" && myTeam?.is_finalist ? (
-        <div className="panel center-col" style={{ width: "100%", border: "2px solid var(--jeo-gold)" }}>
+        <div className="panel center-col" style={{ width: "100%", borderColor: "var(--jeo-gold)" }}>
           <p style={{ fontWeight: 700, textAlign: "center" }}>
-            Tu puntaje actual: <span className="title-gold">{myTeam.score} pts</span>
+            Tu puntaje actual: <span className="title-gold tabular">{myTeam.score} pts</span>
           </p>
           <p className="muted" style={{ fontSize: "0.85rem", textAlign: "center" }}>
             {maxFinalWager === 0
@@ -455,10 +513,15 @@ export default function EquipoPage() {
           <button className="btn gold" style={{ width: "100%" }} disabled={finalBusy} onClick={sendFinalWager}>
             {finalBusy ? "Guardando…" : "Enviar apuesta secreta"}
           </button>
-          {finalMsg && <p style={{ fontWeight: 700, color: "#7cf29b", textAlign: "center" }}>{finalMsg}</p>}
+          {finalMsg && (
+            <p style={{ fontWeight: 700, color: "#86efac", textAlign: "center", display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <IconCheck size={16} />
+              <span>{finalMsg}</span>
+            </p>
+          )}
         </div>
       ) : state?.phase === "final_answering" && myTeam?.is_finalist ? (
-        <div className="panel" style={{ width: "100%", border: "2px solid var(--jeo-gold)" }}>
+        <div className="panel" style={{ width: "100%", borderColor: "var(--jeo-gold)" }}>
           <p style={{ fontWeight: 700, marginBottom: 10, fontSize: "0.95rem" }}>
             Selecciona la opción de tu equipo:
           </p>
@@ -469,41 +532,52 @@ export default function EquipoPage() {
               disabled={finalBusy}
               onClick={() => sendFinalAnswer(l)}
             >
-              <span className="letter">{l})</span>
+              <span className="letter">{l}</span>
               <span>{FINAL_QUESTION.options[l]}</span>
             </button>
           ))}
-          {finalMsg && <p style={{ fontWeight: 700, color: "#7cf29b", textAlign: "center" }}>{finalMsg}</p>}
+          {finalMsg && (
+            <p style={{ fontWeight: 700, color: "#86efac", textAlign: "center", display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <IconCheck size={16} />
+              <span>{finalMsg}</span>
+            </p>
+          )}
         </div>
       ) : state?.phase === "final_revealed" && myFinalResult ? (
-        <div className="panel center-col" style={{ width: "100%", border: "2px solid var(--jeo-gold)" }}>
-          <p style={{ fontWeight: 800, fontSize: "1.2rem" }}>
-            {myFinalResult.correct ? "✅ ¡Acertaron la Apuesta Final!" : "❌ No acertaron la Apuesta Final"}
+        <div className="panel center-col" style={{ width: "100%", borderColor: "var(--jeo-gold)" }}>
+          <p style={{ fontWeight: 800, fontSize: "1.15rem", display: "inline-flex", alignItems: "center", gap: 8 }}>
+            {myFinalResult.correct ? <IconCheck size={20} style={{ color: "#86efac" }} /> : <IconX size={20} style={{ color: "#fca5a5" }} />}
+            <span>{myFinalResult.correct ? "Acertaron la Apuesta Final" : "No acertaron la Apuesta Final"}</span>
           </p>
-          <p>
+          <p className="tabular">
             Apostaron <strong>{myFinalResult.wager}</strong> · Puntaje final:{" "}
             <strong className="title-gold">{myFinalResult.newScore} pts</strong>
           </p>
         </div>
       ) : (
-        <div className="center-col" style={{ flex: 1, justifyContent: "center", padding: "20px 0", gap: 14, width: "100%" }}>
-          <button
-            className={buzzerBtnClass}
-            disabled={!buzzerPressable}
-            onPointerDown={() => buzz(false)}
-          >
-            {sendingBuzz ? "Enviando…" : state?.phase === "question" && buzzerPressable ? "Espera…" : "¡Picar!"}
-          </button>
+        <div className="buzzer-stage">
+          <div className={ringClass}>
+            <button
+              className={buzzerBtnClass}
+              disabled={!buzzerPressable}
+              onPointerDown={() => buzz(false)}
+            >
+              {sendingBuzz ? "Enviando…" : state?.phase === "question" && buzzerPressable ? "Espera" : "¡Picar!"}
+            </button>
+          </div>
 
           {canRelay && activeMember && (
-            <div className="center-col" style={{ gap: 4, width: "100%" }}>
+            <div className="center-col" style={{ gap: 5, width: "100%" }}>
               <button
                 className={`btn relay-btn ${activeIsOffline ? "gold" : "ghost"}`}
                 onPointerDown={() => buzz(true)}
               >
-                {activeIsOffline
-                  ? `⚠️ ${activeMember.name} desconectado · 🙋 Tomar relevo`
-                  : `🙋 Tomar relevo (picar por ${activeMember.name})`}
+                <IconHand size={18} />
+                <span>
+                  {activeIsOffline
+                    ? `${activeMember.name} desconectado · Tomar relevo`
+                    : `Tomar relevo (picar por ${activeMember.name})`}
+                </span>
               </button>
               <span className="muted" style={{ fontSize: "0.75rem", textAlign: "center" }}>
                 Úsalo si tu compañero en turno tuvo fallas técnicas o no puede responder
@@ -512,18 +586,20 @@ export default function EquipoPage() {
           )}
 
           {feedback && (
-            <p style={{ fontWeight: 700, fontSize: "1.1rem", textAlign: "center" }}>{feedback}</p>
+            <p style={{ fontWeight: 700, fontSize: "1.02rem", textAlign: "center", color: "var(--jeo-gold-bright)" }}>
+              {feedback}
+            </p>
           )}
         </div>
       )}
 
-      <div className="panel" style={{ width: "100%" }}>
-        <p className="muted" style={{ marginBottom: 6, fontSize: "0.85rem" }}>
+      <div className="panel" style={{ width: "100%", padding: 12 }}>
+        <p className="muted" style={{ marginBottom: 8, fontSize: "0.8rem" }}>
           {buzzerMode === "free"
-            ? "🔥 Modo buzzer libre: cualquier integrante conectado puede picar"
-            : "🔄 Rotación del buzzer en tu equipo (🟢 en línea · ⚪ desconectado):"}
+            ? "Modo buzzer libre: cualquier integrante conectado puede picar"
+            : "Rotación del equipo (LED verde = conectado · gris = desconectado)"}
         </p>
-        <div className="row">
+        <div className="row" style={{ gap: 6 }}>
           {myMembers.map((m) => {
             const isTurn = buzzerMode === "rotation" && m.id === activeMember?.id;
             const online = onlineMemberIds.has(m.id);
@@ -531,28 +607,22 @@ export default function EquipoPage() {
             return (
               <span
                 key={m.id}
-                style={{
-                  padding: "4px 10px",
-                  borderRadius: 999,
-                  background: isTurn ? "var(--jeo-gold)" : "rgba(255,255,255,0.12)",
-                  color: isTurn ? "var(--jeo-navy)" : "#fff",
-                  fontWeight: isTurn ? 800 : 400,
-                  fontSize: "0.9rem",
-                  opacity: paused ? 0.55 : 1,
-                }}
+                className={`member-pill${isTurn ? " turn" : ""}${paused ? " paused" : ""}`}
               >
-                {online ? "🟢 " : "⚪ "}
-                {m.name}
-                {m.id === session.memberId ? " (tú)" : ""}
-                {paused ? " (pausa)" : ""}
+                <span className={`led-dot ${online ? "online" : "offline"}`} />
+                <span>
+                  {m.name}
+                  {m.id === session.memberId ? " (tú)" : ""}
+                  {paused ? " (pausa)" : ""}
+                </span>
               </span>
             );
           })}
         </div>
       </div>
 
-      <div style={{ width: "100%", paddingBottom: 16 }}>
-        <p className="muted" style={{ marginBottom: 6, fontSize: "0.85rem", textAlign: "center" }}>
+      <div style={{ width: "100%" }}>
+        <p className="muted" style={{ marginBottom: 6, fontSize: "0.78rem", textAlign: "center", textTransform: "uppercase", letterSpacing: "0.05em" }}>
           Marcador de la ronda
         </p>
         <Scoreboard teams={activeTeams} highlightId={session.teamId} />

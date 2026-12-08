@@ -1,29 +1,48 @@
 import Link from "next/link";
+import { BrandLogo, IconGamepad, IconSliders, IconTv } from "@/lib/icons";
 
 export default function Home() {
   return (
     <main
       className="container center-col"
-      style={{ minHeight: "100vh", justifyContent: "center" }}
+      style={{ minHeight: "100vh", justifyContent: "center", gap: 18 }}
     >
-      <h1 className="seopardy-logo-text impact" style={{ fontSize: "clamp(2.4rem,7vw,5rem)", textAlign: "center" }}>
-        SEOpardy
-      </h1>
-      <p style={{ textAlign: "center", fontSize: "1.2rem", fontWeight: 700, color: "var(--jeo-gold)" }}>
-        Posiciona tu respuesta antes que los demás.
-      </p>
-      <p className="muted" style={{ textAlign: "center", fontSize: "1rem" }}>
-        Inbound Marketing y SEO · Maestría en Marketing Digital
-      </p>
-      <div className="center-col" style={{ marginTop: 24, width: "100%", maxWidth: 380 }}>
-        <Link href="/equipo" className="btn gold" style={{ width: "100%", textAlign: "center", textDecoration: "none", padding: 16, fontSize: "1.2rem" }}>
-          🎮 Soy participante (equipo)
+      <BrandLogo size="lg" />
+      <div style={{ textAlign: "center" }}>
+        <p style={{ fontSize: "1.18rem", fontWeight: 700, color: "var(--jeo-gold)" }}>
+          Posiciona tu respuesta antes que los demás.
+        </p>
+        <p className="muted" style={{ fontSize: "0.95rem", marginTop: 4 }}>
+          Inbound Marketing y SEO · Maestría en Marketing Digital
+        </p>
+      </div>
+      <div
+        className="panel center-col"
+        style={{ marginTop: 12, width: "100%", maxWidth: 400, gap: 12, padding: 20 }}
+      >
+        <Link
+          href="/equipo"
+          className="btn gold"
+          style={{ width: "100%", textDecoration: "none", padding: 15, fontSize: "1.08rem" }}
+        >
+          <IconGamepad size={20} />
+          <span>Soy participante (equipo)</span>
         </Link>
-        <Link href="/exhibicion" className="btn" style={{ width: "100%", textAlign: "center", textDecoration: "none", padding: 16 }}>
-          📺 Pantalla de exhibición (Zoom)
+        <Link
+          href="/exhibicion"
+          className="btn"
+          style={{ width: "100%", textDecoration: "none", padding: 14 }}
+        >
+          <IconTv size={20} />
+          <span>Pantalla de exhibición (Zoom)</span>
         </Link>
-        <Link href="/control" className="btn ghost" style={{ width: "100%", textAlign: "center", textDecoration: "none", padding: 16 }}>
-          🎛️ Panel del moderador
+        <Link
+          href="/control"
+          className="btn ghost"
+          style={{ width: "100%", textDecoration: "none", padding: 14 }}
+        >
+          <IconSliders size={20} />
+          <span>Panel del moderador</span>
         </Link>
       </div>
     </main>

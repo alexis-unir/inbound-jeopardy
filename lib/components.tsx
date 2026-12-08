@@ -1,5 +1,6 @@
 "use client";
 
+import { IconStar, IconTrophy } from "./icons";
 import { BOARD_CATS, BOARD_ROWS, CATEGORIES_SHORT, QUESTIONS, rowValue, type RoundNum } from "./questions";
 import type { GameState, Team } from "./types";
 
@@ -70,9 +71,9 @@ export function Board({
               style={clickable ? { cursor: "pointer" } : undefined}
             >
               {used ? "" : (
-                <span>
-                  {rowValue(row, round)}
-                  {isDD ? " ★" : ""}
+                <span className="board-cell-inner">
+                  <span>{rowValue(row, round)}</span>
+                  {isDD && <IconStar size={16} className="board-dd-star" fill="currentColor" />}
                 </span>
               )}
             </div>
@@ -83,7 +84,7 @@ export function Board({
   );
 }
 
-const CONFETTI_COLORS = ["#ffcc00", "#ff5a5a", "#5ab4ff", "#7cf29b", "#ff9de2", "#ffffff"];
+const CONFETTI_COLORS = ["#f5c542", "#ef4444", "#3b82f6", "#22c55e", "#f472b6", "#f8fafc"];
 const CONFETTI = [
   { l: 2, delay: 0, d: 3.4, c: 0, w: 10, h: 16 },
   { l: 7, delay: 1.1, d: 4.2, c: 1, w: 12, h: 12 },
@@ -111,7 +112,6 @@ export function FinalRanking({ teams }: { teams: Team[] }) {
   const finalists = teams.filter((t) => t.is_finalist);
   const pool = finalists.length > 0 ? finalists : teams;
   const sorted = [...pool].sort((a, b) => b.score - a.score);
-  const medals = ["🥇", "🥈", "🥉"];
 
   if (sorted.length === 0) {
     return (
@@ -147,18 +147,20 @@ export function FinalRanking({ teams }: { teams: Team[] }) {
       </div>
 
       <div className="center-col final-content">
-        <div className="champion-trophy" aria-hidden>🏆</div>
-        <h1 className="champion-heading impact">
-          {champions.length > 1 ? "¡Empate de campeones!" : "¡Equipo campeón!"}
+        <div className="champion-trophy" aria-hidden>
+          <IconTrophy size={52} />
+        </div>
+        <h1 className="champion-heading">
+          {champions.length > 1 ? "Empate de campeones" : "Equipo campeón"}
         </h1>
         {champions.map((t) => (
           <div key={t.id} className="champion-card">
-            <div className="champion-name impact">{t.name}</div>
-            <div className="champion-score impact">{t.score} pts</div>
+            <div className="champion-name">{t.name}</div>
+            <div className="champion-score">{t.score} pts</div>
           </div>
         ))}
         <p className="champion-congrats">
-          🎉 ¡Felicidades! Posicionaron su respuesta antes que los demás 🚀🏆
+          Posicionaron su respuesta antes que los demás.
         </p>
 
         {rest.length > 0 && (
@@ -168,7 +170,8 @@ export function FinalRanking({ teams }: { teams: Team[] }) {
               return (
                 <div key={t.id} className="score-card">
                   <div className="team-name">
-                    {medals[pos] ?? `${pos + 1}.`} {t.name}
+                    <span className="rank-pill">#{pos + 1}</span>
+                    <span>{t.name}</span>
                   </div>
                   <div className={`team-score${t.score < 0 ? " negative" : ""}`}>
                     {t.score}

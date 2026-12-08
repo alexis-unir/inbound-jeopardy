@@ -2,6 +2,21 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Board, FinalRanking, Scoreboard } from "@/lib/components";
+import {
+  BrandLogo,
+  IconBell,
+  IconCheck,
+  IconClock,
+  IconLock,
+  IconMic,
+  IconScale,
+  IconStar,
+  IconTrophy,
+  IconUsers,
+  IconVolume,
+  IconVolumeMute,
+  IconX,
+} from "@/lib/icons";
 import { CATEGORIES, FINAL_QUESTION, getQuestion, type Letter } from "@/lib/questions";
 import { getActiveTeams } from "@/lib/types";
 import { getMasterVolume, music, setMasterVolume, sounds, unlockAudio, useGame } from "@/lib/useGame";
@@ -9,25 +24,26 @@ import { getMasterVolume, music, setMasterVolume, sounds, unlockAudio, useGame }
 const LETTERS: Letter[] = ["a", "b", "c", "d"];
 
 const RULES = [
-  { icon: "👥", text: "8 equipos en 3 rondas: Ronda 1 (equipos 1–4) y Ronda 2 (equipos 5–8); avanzan los 2 mejores de cada grupo." },
-  { icon: "🏆", text: "Ronda 3 (Gran Final): los 4 finalistas inician en 0 puntos, con valores dobles y Apuesta Final." },
-  { icon: "🔔", text: "Cuando se habilite el buzzer, el primer equipo en picar gana la palabra (por turnos con relevo o en modo libre)." },
-  { icon: "✅", text: "Acierto: suman puntos. Fallo: los pierden y otro equipo puede intentar el robo." },
-  { icon: "⭐", text: "Hay 2 casillas Doble o nada ocultas por tablero: solo ese equipo responde y apuesta antes de ver la pregunta." },
-];
-
-const PARTICLES = [
-  { e: "🔍", l: 6, s: 2.1, d: 13, delay: 0 },
-  { e: "⚡", l: 15, s: 1.4, d: 9, delay: 2.5 },
-  { e: "📈", l: 24, s: 1.7, d: 11, delay: 5 },
-  { e: "🎯", l: 33, s: 1.4, d: 8, delay: 1.2 },
-  { e: "🧲", l: 44, s: 1.6, d: 12, delay: 6.4 },
-  { e: "⭐", l: 52, s: 1.3, d: 9.5, delay: 3.1 },
-  { e: "💡", l: 61, s: 1.9, d: 14, delay: 0.8 },
-  { e: "✉️", l: 70, s: 1.4, d: 8.5, delay: 4.6 },
-  { e: "🔍", l: 79, s: 1.6, d: 10.5, delay: 2 },
-  { e: "📈", l: 87, s: 1.5, d: 12.5, delay: 7.2 },
-  { e: "🎯", l: 94, s: 1.3, d: 9, delay: 5.6 },
+  {
+    Icon: IconUsers,
+    text: "8 equipos en 3 rondas: Ronda 1 (equipos 1–4) y Ronda 2 (equipos 5–8); avanzan los 2 mejores de cada grupo.",
+  },
+  {
+    Icon: IconTrophy,
+    text: "Ronda 3 (Gran Final): los 4 finalistas inician en 0 puntos, con valores dobles y Apuesta Final.",
+  },
+  {
+    Icon: IconBell,
+    text: "Cuando se habilite el buzzer, el primer equipo en picar gana la palabra (por turnos con relevo o en modo libre).",
+  },
+  {
+    Icon: IconCheck,
+    text: "Acierto: suman puntos. Fallo: los pierden y otro equipo puede intentar el robo.",
+  },
+  {
+    Icon: IconStar,
+    text: "Hay 2 casillas Doble o nada ocultas por tablero: solo ese equipo responde y apuesta antes de ver la pregunta.",
+  },
 ];
 
 function VolumeControl() {
@@ -38,8 +54,8 @@ function VolumeControl() {
   }, []);
 
   return (
-    <div className="volume-control">
-      <span className="volume-icon">{vol === 0 ? "🔇" : vol < 50 ? "🔉" : "🔊"}</span>
+    <div className="volume-control" title="Control de volumen">
+      {vol === 0 ? <IconVolumeMute size={18} /> : <IconVolume size={18} />}
       <input
         type="range"
         min={0}
@@ -62,28 +78,14 @@ function LobbySplash() {
   return (
     <div className="lobby">
       <div className="lobby-bg" aria-hidden />
-      <div className="lobby-particles" aria-hidden>
-        {PARTICLES.map((p, i) => (
-          <span
-            key={i}
-            style={{
-              left: `${p.l}%`,
-              fontSize: `${p.s}rem`,
-              animationDuration: `${p.d}s`,
-              animationDelay: `${p.delay}s`,
-            }}
-          >
-            {p.e}
-          </span>
-        ))}
-      </div>
+      <div className="lobby-grid" aria-hidden />
 
       <div className="lobby-content">
-        <h1 className="seopardy-logo-text impact">SEOpardy</h1>
+        <BrandLogo size="lg" />
         <p className="lobby-tagline">
-          <strong>Posiciona tu respuesta</strong> antes que los demás. 🔍
+          <strong>Posiciona tu respuesta</strong> antes que los demás.
         </p>
-        <p className="muted" style={{ fontSize: "clamp(0.9rem,1.8vw,1.15rem)" }}>
+        <p className="muted" style={{ fontSize: "clamp(0.9rem,1.6vw,1.1rem)" }}>
           Inbound Marketing y SEO · Maestría en Marketing Digital
         </p>
 
@@ -99,16 +101,20 @@ function LobbySplash() {
         </svg>
 
         <div className="lobby-rules">
-          {RULES.map((r, i) => (
-            <div className="lobby-rule" key={i} style={{ animationDelay: `${0.4 + i * 0.25}s` }}>
-              <span className="lobby-rule-icon">{r.icon}</span>
-              <span className="lobby-rule-num impact">{i + 1}</span>
-              <p>{r.text}</p>
+          {RULES.map(({ Icon, text }, i) => (
+            <div className="lobby-rule" key={i} style={{ animationDelay: `${0.35 + i * 0.2}s` }}>
+              <span className="lobby-rule-icon">
+                <Icon size={18} />
+              </span>
+              <span className="lobby-rule-num">{String(i + 1).padStart(2, "0")}</span>
+              <p>{text}</p>
             </div>
           ))}
         </div>
 
-        <p className="lobby-hint">📱 Únanse con su equipo desde el celular (/equipo) · escuchen las reglas del moderador</p>
+        <p className="lobby-hint">
+          Únanse con su equipo desde el celular en <strong>/equipo</strong> · escuchen las reglas del moderador
+        </p>
       </div>
     </div>
   );
@@ -181,13 +187,17 @@ export default function ExhibicionPage() {
   if (!state) {
     return (
       <main className="container center-col" style={{ minHeight: "100vh", justifyContent: "center" }}>
-        <p>Conectando…</p>
+        <BrandLogo size="md" />
+        <p className="muted">Conectando transmisión…</p>
       </main>
     );
   }
 
   const audioNotice = needsGesture && (
-    <div className="audio-unlock">🔊 Haz un clic en cualquier parte para activar el sonido</div>
+    <div className="audio-unlock" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+      <IconVolume size={16} />
+      <span>Haz clic en cualquier parte para activar el audio</span>
+    </div>
   );
 
   if (state.phase === "lobby") {
@@ -219,17 +229,36 @@ export default function ExhibicionPage() {
   const readyAnswers = state.final_ready?.answers ?? [];
 
   return (
-    <main className="container center-col" style={{ minHeight: "100vh", paddingTop: 12 }}>
+    <main className="exhibicion-shell">
       {audioNotice}
+      <VolumeControl />
+
+      {state.phase !== "game_over" && (
+        <header className="broadcast-topbar">
+          <div className="row" style={{ gap: 14 }}>
+            <BrandLogo size="sm" />
+            <span className="muted" style={{ fontSize: "0.9rem", fontWeight: 600 }}>
+              Inbound Marketing y SEO
+            </span>
+          </div>
+          <span className="broadcast-round-pill">
+            {state.round === 3 && <IconTrophy size={15} />}
+            <span>{roundLabel}</span>
+          </span>
+        </header>
+      )}
 
       {state.phase === "game_over" ? (
-        <div style={{ marginTop: "4vh", width: "100%" }}>
+        <div style={{ marginTop: "5vh", width: "100%" }}>
           <FinalRanking teams={teams} />
         </div>
       ) : state.phase === "final_wager" ? (
-        <div className="center-col" style={{ width: "100%", maxWidth: 900, marginTop: "6vh" }}>
-          <div className="dd-splash">🏆 Apuesta Final 🏆</div>
-          <p style={{ fontSize: "1.25rem", fontWeight: 700, textAlign: "center" }}>
+        <div className="center-col" style={{ width: "100%", maxWidth: 920, margin: "4vh auto 0" }}>
+          <div className="dd-splash" style={{ display: "inline-flex", alignItems: "center", gap: 14 }}>
+            <IconTrophy size={46} />
+            <span>Apuesta Final</span>
+          </div>
+          <p style={{ fontSize: "1.2rem", fontWeight: 600, textAlign: "center", color: "#e2e8f0" }}>
             Cada equipo finalista ingresa en secreto su apuesta desde su celular (máximo su puntaje actual).
           </p>
           <div className="final-grid">
@@ -237,10 +266,22 @@ export default function ExhibicionPage() {
               const ready = readyWagers.includes(t.id);
               return (
                 <div key={t.id} className={`final-card${ready ? " ready" : ""}`}>
-                  <div style={{ fontWeight: 800, fontSize: "1.15rem", textTransform: "uppercase" }}>{t.name}</div>
-                  <div className="title-gold" style={{ fontSize: "1.5rem", margin: "4px 0" }}>{t.score} pts</div>
-                  <div style={{ fontWeight: 700, color: ready ? "#7cf29b" : "rgba(255,255,255,0.7)" }}>
-                    {ready ? "✓ Apuesta lista" : "⏳ Decidiendo apuesta…"}
+                  <div style={{ fontWeight: 800, fontSize: "1.1rem", textTransform: "uppercase" }}>{t.name}</div>
+                  <div className="title-gold tabular" style={{ fontSize: "1.65rem", margin: "4px 0" }}>
+                    {t.score} pts
+                  </div>
+                  <div
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
+                      fontWeight: 700,
+                      fontSize: "0.92rem",
+                      color: ready ? "#86efac" : "var(--jeo-muted)",
+                    }}
+                  >
+                    {ready ? <IconCheck size={16} /> : <IconClock size={16} />}
+                    <span>{ready ? "Apuesta registrada" : "Decidiendo apuesta…"}</span>
                   </div>
                 </div>
               );
@@ -248,15 +289,19 @@ export default function ExhibicionPage() {
           </div>
         </div>
       ) : state.phase === "final_answering" ? (
-        <div style={{ width: "100%", maxWidth: 1100 }}>
-          <p className="title-gold" style={{ fontSize: "1.1rem", marginBottom: 8 }}>
-            🏆 Apuesta Final · {FINAL_QUESTION.tema}
-          </p>
+        <div style={{ width: "100%", maxWidth: 1120, margin: "0 auto" }}>
+          <div className="lower-third">
+            <span className="lower-third-cat">
+              <IconTrophy size={18} />
+              <span>Apuesta Final · {FINAL_QUESTION.tema}</span>
+            </span>
+            <span className="lower-third-val">60s</span>
+          </div>
           <div className="question-card">
             <p className="question-text">{FINAL_QUESTION.text}</p>
             {LETTERS.map((l) => (
               <div key={l} className="option">
-                <span className="letter">{l})</span>
+                <span className="letter">{l}</span>
                 <span>{FINAL_QUESTION.options[l]}</span>
               </div>
             ))}
@@ -267,8 +312,18 @@ export default function ExhibicionPage() {
               return (
                 <div key={t.id} className={`final-card${ready ? " ready" : ""}`}>
                   <div style={{ fontWeight: 800, textTransform: "uppercase" }}>{t.name}</div>
-                  <div style={{ fontWeight: 700, marginTop: 4, color: ready ? "#7cf29b" : "rgba(255,255,255,0.7)" }}>
-                    {ready ? "✓ Respuesta enviada" : "⏳ Respondiendo (60s)…"}
+                  <div
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
+                      fontWeight: 700,
+                      marginTop: 6,
+                      color: ready ? "#86efac" : "var(--jeo-muted)",
+                    }}
+                  >
+                    {ready ? <IconCheck size={16} /> : <IconClock size={16} />}
+                    <span>{ready ? "Respuesta enviada" : "Respondiendo…"}</span>
                   </div>
                 </div>
               );
@@ -276,10 +331,14 @@ export default function ExhibicionPage() {
           </div>
         </div>
       ) : state.phase === "final_revealed" ? (
-        <div style={{ width: "100%", maxWidth: 1100 }}>
-          <p className="title-gold" style={{ fontSize: "1.1rem", marginBottom: 8 }}>
-            🏆 Resultados de Apuesta Final
-          </p>
+        <div style={{ width: "100%", maxWidth: 1120, margin: "0 auto" }}>
+          <div className="lower-third">
+            <span className="lower-third-cat">
+              <IconTrophy size={18} />
+              <span>Resultados de Apuesta Final</span>
+            </span>
+            <span className="lower-third-val">Resolución</span>
+          </div>
           <div className="question-card">
             <p className="question-text">{FINAL_QUESTION.text}</p>
             {LETTERS.map((l) => (
@@ -287,7 +346,7 @@ export default function ExhibicionPage() {
                 key={l}
                 className={`option${state.revealed_answer === l ? " correct-reveal" : ""}`}
               >
-                <span className="letter">{l})</span>
+                <span className="letter">{l}</span>
                 <span>{FINAL_QUESTION.options[l]}</span>
               </div>
             ))}
@@ -302,36 +361,57 @@ export default function ExhibicionPage() {
               <div key={r.teamId} className={`final-card ${r.correct ? "correct" : "wrong"}`}>
                 <div style={{ fontWeight: 800, fontSize: "1.1rem", textTransform: "uppercase" }}>{r.teamName}</div>
                 <div style={{ margin: "6px 0", fontSize: "0.95rem" }}>
-                  Apuesta: <strong>{r.wager}</strong> · Eligió:{" "}
+                  Apuesta: <strong className="tabular">{r.wager}</strong> · Eligió:{" "}
                   <strong style={{ textTransform: "uppercase" }}>{r.answer ?? "—"}</strong>
                 </div>
-                <div style={{ fontWeight: 800, fontSize: "1.2rem", color: r.correct ? "#7cf29b" : "#ff9b9b" }}>
-                  {r.correct ? `✅ +${r.delta}` : `❌ ${r.delta}`} → {r.newScore} pts
+                <div
+                  className="tabular"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    fontWeight: 800,
+                    fontSize: "1.2rem",
+                    color: r.correct ? "#86efac" : "#fca5a5",
+                  }}
+                >
+                  {r.correct ? <IconCheck size={18} /> : <IconX size={18} />}
+                  <span>
+                    {r.correct ? `+${r.delta}` : r.delta} → {r.newScore} pts
+                  </span>
                 </div>
               </div>
             ))}
           </div>
         </div>
       ) : state.phase === "dd_wager" ? (
-        <div className="center-col" style={{ marginTop: "18vh" }}>
-          <div className="dd-splash">⭐ ¡Doble o nada! ⭐</div>
-          <p style={{ fontSize: "1.4rem", fontWeight: 700, textAlign: "center" }}>
-            Equipo {ddTeam?.name ?? "…"} — anuncien su apuesta al moderador
+        <div className="center-col" style={{ margin: "auto 0" }}>
+          <div className="dd-splash" style={{ display: "inline-flex", alignItems: "center", gap: 14 }}>
+            <IconStar size={44} fill="currentColor" />
+            <span>Doble o nada</span>
+          </div>
+          <p style={{ fontSize: "1.45rem", fontWeight: 700, textAlign: "center" }}>
+            Equipo <span style={{ color: "var(--jeo-gold)", textTransform: "uppercase" }}>{ddTeam?.name ?? "…"}</span> — anuncien su apuesta al moderador
           </p>
-          <p className="muted" style={{ fontSize: "1rem" }}>
-            Mínimo {state.round === 3 ? 200 : 100} · Máximo {Math.max(ddTeam?.score ?? 0, state.round === 3 ? 1000 : 500)}
+          <p className="muted tabular" style={{ fontSize: "1.05rem" }}>
+            Mínimo {state.round === 3 ? 200 : 100} · Máximo {Math.max(ddTeam?.score ?? 0, state.round === 3 ? 1000 : 500)} pts
           </p>
         </div>
       ) : showQuestion && q ? (
-        <div style={{ width: "100%", maxWidth: 1100 }}>
-          <p className="title-gold" style={{ fontSize: "1.1rem", marginBottom: 8 }}>
-            {q.kind === "tiebreaker" ? "⚖️ Pregunta de Desempate" : CATEGORIES[q.cat - 1]} ·{" "}
-            {q.kind === "tiebreaker"
-              ? `Ronda ${q.round}`
-              : state.phase === "dd_answering"
-              ? `⭐ Doble o nada · Apuesta: ${state.dd_wager}`
-              : `${q.value} pts`}
-          </p>
+        <div style={{ width: "100%", maxWidth: 1120, margin: "0 auto" }}>
+          <div className="lower-third">
+            <span className="lower-third-cat">
+              {q.kind === "tiebreaker" ? <IconScale size={18} /> : null}
+              <span>{q.kind === "tiebreaker" ? "Pregunta de Desempate" : CATEGORIES[q.cat - 1]}</span>
+            </span>
+            <span className="lower-third-val">
+              {q.kind === "tiebreaker"
+                ? `Ronda ${q.round}`
+                : state.phase === "dd_answering"
+                ? `Doble o nada · ${state.dd_wager} pts`
+                : `${q.value} pts`}
+            </span>
+          </div>
           <div className="question-card">
             <p className="question-text">{q.text}</p>
             {LETTERS.map((l) => (
@@ -343,7 +423,7 @@ export default function ExhibicionPage() {
                     : ""
                 }`}
               >
-                <span className="letter">{l})</span>
+                <span className="letter">{l}</span>
                 <span>{q.options[l]}</span>
               </div>
             ))}
@@ -355,20 +435,30 @@ export default function ExhibicionPage() {
           </div>
           <div style={{ marginTop: 12 }}>
             {state.phase === "question" && (
-              <div className="status-banner closed">🔒 Buzzer cerrado — escuchen la pregunta</div>
+              <div className="status-banner closed">
+                <IconLock size={20} />
+                <span>Buzzer cerrado — escuchen la pregunta</span>
+              </div>
             )}
             {state.phase === "buzzer_open" && (
-              <div className="status-banner open">🟢 ¡BUZZER ABIERTO! ¡Piquen ahora!</div>
+              <div className="status-banner open">
+                <IconBell size={20} />
+                <span>¡BUZZER ABIERTO! ¡Piquen ahora!</span>
+              </div>
             )}
             {state.phase === "answering" && (
               <div className="status-banner answering">
-                🎤 {buzzedTeam?.name ?? "Equipo"} tiene la palabra
-                {state.buzzed_member_name ? ` — responde ${state.buzzed_member_name}` : ""}
+                <IconMic size={20} />
+                <span>
+                  {buzzedTeam?.name ?? "Equipo"} tiene la palabra
+                  {state.buzzed_member_name ? ` — responde ${state.buzzed_member_name}` : ""}
+                </span>
               </div>
             )}
             {state.phase === "dd_answering" && (
               <div className="status-banner dd">
-                ⭐ Doble o nada — responde el equipo {ddTeam?.name ?? ""} (apuesta: {state.dd_wager})
+                <IconStar size={20} fill="currentColor" />
+                <span>Doble o nada — responde {ddTeam?.name ?? ""} (apuesta: {state.dd_wager} pts)</span>
               </div>
             )}
             {state.phase === "revealed" && (
@@ -377,36 +467,28 @@ export default function ExhibicionPage() {
                   state.last_result === "correct" ? "open" : "closed"
                 }`}
               >
-                {state.last_result === "correct"
-                  ? "✅ ¡Correcto!"
-                  : state.last_result === "incorrect"
-                  ? "❌ Incorrecto — esta era la respuesta"
-                  : "La respuesta correcta era…"}
+                {state.last_result === "correct" ? <IconCheck size={20} /> : <IconX size={20} />}
+                <span>
+                  {state.last_result === "correct"
+                    ? "Respuesta correcta"
+                    : state.last_result === "incorrect"
+                    ? "Incorrecto — esta era la respuesta"
+                    : "La respuesta correcta era…"}
+                </span>
               </div>
             )}
           </div>
         </div>
       ) : (
-        <div style={{ width: "100%" }}>
-          <div className="row" style={{ justifyContent: "space-between", marginBottom: 8 }}>
-            <h1 className="title-gold" style={{ fontSize: "clamp(1.2rem,3vw,2rem)" }}>
-              SEOpardy · Inbound Marketing y SEO
-            </h1>
-            <span className="title-gold" style={{ fontSize: "1.15rem" }}>
-              {roundLabel}
-            </span>
-          </div>
+        <div style={{ width: "100%", flex: 1, display: "flex", alignItems: "center" }}>
           <Board state={state} />
         </div>
       )}
 
       {state.phase !== "game_over" && (
-        <div style={{ marginTop: "auto", paddingTop: 16, width: "100%" }}>
-          <p className="muted" style={{ fontSize: "0.8rem", textAlign: "center", marginBottom: 6 }}>
-            {roundLabel}
-          </p>
+        <footer style={{ marginTop: "auto", paddingTop: 6, width: "100%" }}>
           <Scoreboard teams={activeTeams} highlightId={state.buzzed_team_id ?? state.dd_team_id} />
-        </div>
+        </footer>
       )}
     </main>
   );
