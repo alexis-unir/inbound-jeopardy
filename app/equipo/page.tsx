@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Scoreboard } from "@/lib/components";
 import { FINAL_QUESTION, getQuestion, type Letter } from "@/lib/questions";
-import { getActiveTeams, isTeamActiveInRound } from "@/lib/types";
-import { sounds, unlockAudio, useGame } from "@/lib/useGame";
+import { getActiveTeams, getRotationActiveMember, isTeamActiveInRound } from "@/lib/types";
+import { sounds, unlockAudio, useGame, usePresence } from "@/lib/useGame";
 
 type Session = { teamId: string; teamName: string; memberId: string; memberName: string };
 const LETTERS: Letter[] = ["a", "b", "c", "d"];
@@ -20,11 +20,15 @@ function TeamLogoBar() {
 export default function EquipoPage() {
   const { state, teams, members, refetch } = useGame();
   const [session, setSession] = useState<Session | null>(null);
+  const onlineMemberIds = usePresence(
+    session ? { memberId: session.memberId, teamId: session.teamId } : null
+  );
   const [teamName, setTeamName] = useState("");
   const [memberName, setMemberName] = useState("");
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
+  const [sendingBuzz, setSendingBuzz] = useState(false);
   const [finalWagerInput, setFinalWagerInput] = useState("");
   const [finalBusy, setFinalBusy] = useState(false);
   const [finalMsg, setFinalMsg] = useState("");
@@ -39,12 +43,43 @@ export default function EquipoPage() {
     }
   }, []);
 
+  // Desbloquea el audio una sola vez al primer toque en la página (clave si recargan sesión).
   useEffect(() => {
-    if (session && teams.length > 0 && !teams.some((t) => t.id === session.teamId)) {
+    const unlock = () => unlockAudio();
+    window.addEventListener("pointerdown", unlock, { once: true });
+    return () => window.removeEventListener("pointerdown", unlock);
+  }, []);
+
+  // Sincroniza cambios hechos por el moderador (renombres o eliminación de equipo/integrante).
+  useEffect(() => {
+    if (!session || !state) return;
+    const teamExists = teams.find((t) => t.id === session.teamId);
+    if (teams.length > 0 && !teamExists) {
       localStorage.removeItem("jeo-session");
       setSession(null);
+      return;
     }
-  }, [session, teams]);
+    const memberExists = members.find((m) => m.id === session.memberId);
+    if (teamExists && !memberExists) {
+      localStorage.removeItem("jeo-session");
+      setSession(null);
+      setError("Tu registro fue actualizado o eliminado por el moderador. Vuelve a entrar.");
+      return;
+    }
+    if (
+      teamExists &&
+      memberExists &&
+      (teamExists.name !== session.teamName || memberExists.name !== session.memberName)
+    ) {
+      const updated: Session = {
+        ...session,
+        teamName: teamExists.name,
+        memberName: memberExists.name,
+      };
+      localStorage.setItem("jeo-session", JSON.stringify(updated));
+      setSession(updated);
+    }
+  }, [session, state, teams, members]);
 
   useEffect(() => {
     if (state?.phase !== "final_wager" && state?.phase !== "final_answering") {
@@ -61,9 +96,13 @@ export default function EquipoPage() {
     () => members.filter((m) => m.team_id === session?.teamId),
     [members, session]
   );
-  const activeIdx = state && myMembers.length > 0 ? state.question_counter % myMembers.length : 0;
-  const activeMember = myMembers[activeIdx];
-  const isMyTurn = activeMember?.id === session?.memberId;
+  const buzzerMode = state?.buzzer_mode ?? "rotation";
+  const activeMember = useMemo(
+    () => getRotationActiveMember(myMembers, state?.question_counter ?? 0),
+    [myMembers, state?.question_counter]
+  );
+  const selfMember = myMembers.find((m) => m.id === session?.memberId);
+  const isMyTurn = buzzerMode === "free" || activeMember?.id === session?.memberId;
   const isActiveInRound = !!myTeam && !!state && isTeamActiveInRound(myTeam, state.round);
   const isLocked = !!session && !!state?.locked_out.includes(session.teamId);
 
@@ -77,9 +116,24 @@ export default function EquipoPage() {
     isMyTurn &&
     !isLocked;
 
+  const canRelay =
+    !!state &&
+    buzzerMode === "rotation" &&
+    (state.phase === "buzzer_open" || state.phase === "question") &&
+    isActiveInRound &&
+    !isLocked &&
+    !isMyTurn &&
+    !!activeMember;
+
+  const activeIsOffline = !!activeMember && !onlineMemberIds.has(activeMember.id);
+
   useEffect(() => {
     if (buzzerEnabled) sounds.beep();
-    if (state?.phase !== "buzzer_open") setFeedback("");
+    if (state?.phase !== "buzzer_open" && state?.phase !== "question") {
+      setFeedback("");
+    } else if (state?.phase === "buzzer_open") {
+      setFeedback("");
+    }
   }, [buzzerEnabled, state?.phase]);
 
   async function join() {
@@ -114,21 +168,35 @@ export default function EquipoPage() {
 
   const buzzInFlight = useRef(false);
 
-  async function buzz() {
-    if (!session) return;
+  async function buzz(relay = false) {
+    if (!session || !state) return;
+    // Respuesta inmediata en 0ms si aún no se abre el buzzer (sin bloquear buzzInFlight con red).
+    if (state.phase === "question") {
+      navigator.vibrate?.(15);
+      setFeedback(
+        relay
+          ? "⏳ Espera a que el moderador habilite el buzzer para tomar el relevo"
+          : "⏳ El buzzer aún no está abierto — ¡atentos a la señal!"
+      );
+      return;
+    }
+    if (state.phase !== "buzzer_open") return;
     if (buzzInFlight.current) return;
+
     buzzInFlight.current = true;
-    unlockAudio();
-    setFeedback("");
+    setSendingBuzz(true);
+    setFeedback("⚡ Enviando…");
+    navigator.vibrate?.(35);
+
     try {
       const res = await fetch("/api/buzz", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ teamId: session.teamId, memberId: session.memberId }),
+        body: JSON.stringify({ teamId: session.teamId, memberId: session.memberId, relay }),
       });
       const data = await res.json();
       if (data.ok) {
-        setFeedback("🎉 ¡Ganaron la palabra!");
+        setFeedback(relay ? "🎉 ¡Relevo exitoso! Ganaron la palabra" : "🎉 ¡Ganaron la palabra!");
         sounds.play("buzzerPress");
       } else if (data.reason === "too_late") {
         setFeedback("⚡ Otro equipo picó primero");
@@ -140,11 +208,14 @@ export default function EquipoPage() {
         setFeedback("🚫 Su equipo ya falló esta pregunta");
       } else if (data.reason === "not_in_round") {
         setFeedback("⏳ Tu equipo no juega en esta ronda");
+      } else if (data.error) {
+        setFeedback(data.error);
       }
     } catch {
       setFeedback("Error de conexión — intenten de nuevo");
     } finally {
       buzzInFlight.current = false;
+      setSendingBuzz(false);
     }
   }
 
@@ -224,7 +295,7 @@ export default function EquipoPage() {
           onChange={(e) => setMemberName(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && join()}
         />
-        {error && <p style={{ color: "#ff8080", fontWeight: 700 }}>{error}</p>}
+        {error && <p style={{ color: "#ff8080", fontWeight: 700, textAlign: "center" }}>{error}</p>}
         <button
           className="btn gold"
           style={{ width: "100%", padding: 14, fontSize: "1.2rem" }}
@@ -276,11 +347,16 @@ export default function EquipoPage() {
         case "buzzer_open":
           if (isLocked) {
             statusText = "🚫 Su equipo ya falló esta pregunta";
+          } else if (buzzerMode === "free") {
+            statusText = "🔥 ¡BUZZER LIBRE! ¡Pica cualquiera del equipo!";
+            statusClass = "open";
           } else if (isMyTurn) {
             statusText = "🔴 ¡TU TURNO! ¡PICA YA!";
             statusClass = "open";
           } else {
-            statusText = `⏳ Le toca picar a: ${activeMember?.name ?? "…"}`;
+            statusText = activeIsOffline
+              ? `⚠️ Turno de ${activeMember?.name ?? "…"} (desconectado) — ¡tomen el relevo!`
+              : `⏳ Le toca picar a: ${activeMember?.name ?? "…"}`;
           }
           break;
         case "answering":
@@ -322,6 +398,13 @@ export default function EquipoPage() {
 
   const maxFinalWager = Math.max(0, myTeam?.score ?? 0);
   const myFinalResult = state?.final_results?.find((r) => r.teamId === session.teamId);
+  const buzzerBtnClass = [
+    "buzzer",
+    state?.phase === "question" && buzzerPressable ? "waiting" : "",
+    sendingBuzz ? "sending" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <main className="container center-col" style={{ minHeight: "100vh", maxWidth: 500 }}>
@@ -334,6 +417,9 @@ export default function EquipoPage() {
             <div className="row" style={{ marginTop: 4, gap: 6 }}>
               <span className="badge">Grupo {myTeam.group_num}</span>
               {myTeam.is_finalist && <span className="badge gold">🏆 Finalista</span>}
+              {selfMember?.is_active === false && (
+                <span className="badge" style={{ background: "rgba(255,150,50,0.25)" }}>⏸️ Turno en pausa</span>
+              )}
             </div>
           )}
         </div>
@@ -400,10 +486,31 @@ export default function EquipoPage() {
           </p>
         </div>
       ) : (
-        <div className="center-col" style={{ flex: 1, justifyContent: "center", padding: "20px 0" }}>
-          <button className="buzzer" disabled={!buzzerPressable} onPointerDown={buzz}>
-            ¡Picar!
+        <div className="center-col" style={{ flex: 1, justifyContent: "center", padding: "20px 0", gap: 14, width: "100%" }}>
+          <button
+            className={buzzerBtnClass}
+            disabled={!buzzerPressable}
+            onPointerDown={() => buzz(false)}
+          >
+            {sendingBuzz ? "Enviando…" : state?.phase === "question" && buzzerPressable ? "Espera…" : "¡Picar!"}
           </button>
+
+          {canRelay && activeMember && (
+            <div className="center-col" style={{ gap: 4, width: "100%" }}>
+              <button
+                className={`btn relay-btn ${activeIsOffline ? "gold" : "ghost"}`}
+                onPointerDown={() => buzz(true)}
+              >
+                {activeIsOffline
+                  ? `⚠️ ${activeMember.name} desconectado · 🙋 Tomar relevo`
+                  : `🙋 Tomar relevo (picar por ${activeMember.name})`}
+              </button>
+              <span className="muted" style={{ fontSize: "0.75rem", textAlign: "center" }}>
+                Úsalo si tu compañero en turno tuvo fallas técnicas o no puede responder
+              </span>
+            </div>
+          )}
+
           {feedback && (
             <p style={{ fontWeight: 700, fontSize: "1.1rem", textAlign: "center" }}>{feedback}</p>
           )}
@@ -412,25 +519,35 @@ export default function EquipoPage() {
 
       <div className="panel" style={{ width: "100%" }}>
         <p className="muted" style={{ marginBottom: 6, fontSize: "0.85rem" }}>
-          Rotación del buzzer en tu equipo:
+          {buzzerMode === "free"
+            ? "🔥 Modo buzzer libre: cualquier integrante conectado puede picar"
+            : "🔄 Rotación del buzzer en tu equipo (🟢 en línea · ⚪ desconectado):"}
         </p>
         <div className="row">
-          {myMembers.map((m, i) => (
-            <span
-              key={m.id}
-              style={{
-                padding: "4px 10px",
-                borderRadius: 999,
-                background: i === activeIdx ? "var(--jeo-gold)" : "rgba(255,255,255,0.12)",
-                color: i === activeIdx ? "var(--jeo-navy)" : "#fff",
-                fontWeight: i === activeIdx ? 800 : 400,
-                fontSize: "0.9rem",
-              }}
-            >
-              {m.name}
-              {m.id === session.memberId ? " (tú)" : ""}
-            </span>
-          ))}
+          {myMembers.map((m) => {
+            const isTurn = buzzerMode === "rotation" && m.id === activeMember?.id;
+            const online = onlineMemberIds.has(m.id);
+            const paused = m.is_active === false;
+            return (
+              <span
+                key={m.id}
+                style={{
+                  padding: "4px 10px",
+                  borderRadius: 999,
+                  background: isTurn ? "var(--jeo-gold)" : "rgba(255,255,255,0.12)",
+                  color: isTurn ? "var(--jeo-navy)" : "#fff",
+                  fontWeight: isTurn ? 800 : 400,
+                  fontSize: "0.9rem",
+                  opacity: paused ? 0.55 : 1,
+                }}
+              >
+                {online ? "🟢 " : "⚪ "}
+                {m.name}
+                {m.id === session.memberId ? " (tú)" : ""}
+                {paused ? " (pausa)" : ""}
+              </span>
+            );
+          })}
         </div>
       </div>
 

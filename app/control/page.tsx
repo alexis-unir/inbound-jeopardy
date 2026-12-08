@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { Board } from "@/lib/components";
 import { CATEGORIES, FINAL_QUESTION, getQuestion, TIEBREAKERS, type Letter } from "@/lib/questions";
-import { getActiveTeams, type Team } from "@/lib/types";
-import { useGame } from "@/lib/useGame";
+import { getActiveTeams, getRotationActiveMember, type Member, type Team } from "@/lib/types";
+import { useGame, usePresence } from "@/lib/useGame";
 
 const LETTERS: Letter[] = ["a", "b", "c", "d"];
 
@@ -20,8 +20,167 @@ function detectSecondPlaceTie(groupTeams: Team[]): string[] {
   return [];
 }
 
+function TeamEditPanel({
+  team,
+  teamMembers,
+  activeMemberId,
+  onlineIds,
+  busy,
+  api,
+}: {
+  team: Team;
+  teamMembers: Member[];
+  activeMemberId?: string;
+  onlineIds: Set<string>;
+  busy: boolean;
+  api: (action: string, extra?: Record<string, unknown>) => Promise<unknown>;
+}) {
+  const [teamInput, setTeamInput] = useState(team.name);
+  const [newMember, setNewMember] = useState("");
+  const [memberInputs, setMemberInputs] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    setTeamInput(team.name);
+  }, [team.name]);
+
+  return (
+    <div
+      style={{
+        marginTop: 8,
+        padding: 10,
+        borderRadius: 8,
+        background: "rgba(0,0,0,0.28)",
+        display: "flex",
+        flexDirection: "column",
+        gap: 8,
+        width: "100%",
+      }}
+    >
+      <div className="row" style={{ gap: 6 }}>
+        <span className="muted" style={{ fontSize: "0.8rem", minWidth: 110 }}>Nombre del equipo:</span>
+        <input
+          className="text-input"
+          style={{ flex: 1, minWidth: 160, padding: "5px 10px", fontSize: "0.9rem" }}
+          maxLength={30}
+          value={teamInput}
+          onChange={(e) => setTeamInput(e.target.value)}
+        />
+        <button
+          className="btn gold"
+          style={{ padding: "5px 12px", fontSize: "0.85rem" }}
+          disabled={busy || !teamInput.trim() || teamInput.trim() === team.name}
+          onClick={() => api("rename_team", { teamId: team.id, name: teamInput })}
+        >
+          Guardar nombre
+        </button>
+      </div>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <span className="muted" style={{ fontSize: "0.8rem" }}>
+          Integrantes (🟢 conectado · ⚪ desconectado · ▶ turno actual):
+        </span>
+        {teamMembers.length === 0 && (
+          <p className="muted" style={{ fontSize: "0.85rem" }}>Sin integrantes registrados.</p>
+        )}
+        {teamMembers.map((m) => {
+          const val = memberInputs[m.id] ?? m.name;
+          const online = onlineIds.has(m.id);
+          const paused = m.is_active === false;
+          const isTurn = m.id === activeMemberId;
+          return (
+            <div key={m.id} className="row" style={{ gap: 6 }}>
+              <span title={online ? "Conectado ahora" : "Desconectado"} style={{ fontSize: "0.85rem" }}>
+                {online ? "🟢" : "⚪"}
+              </span>
+              {isTurn && (
+                <span className="badge gold" style={{ fontSize: "0.7rem", padding: "2px 6px" }}>
+                  ▶ Turno
+                </span>
+              )}
+              <input
+                className="text-input"
+                style={{
+                  flex: 1,
+                  minWidth: 130,
+                  padding: "4px 8px",
+                  fontSize: "0.85rem",
+                  opacity: paused ? 0.55 : 1,
+                }}
+                maxLength={30}
+                value={val}
+                onChange={(e) => setMemberInputs((prev) => ({ ...prev, [m.id]: e.target.value }))}
+              />
+              <button
+                className="btn ghost"
+                style={{ padding: "4px 8px", fontSize: "0.8rem" }}
+                disabled={busy || !val.trim() || val.trim() === m.name}
+                onClick={() => api("rename_member", { memberId: m.id, name: val })}
+              >
+                Renombrar
+              </button>
+              <button
+                className="btn ghost"
+                style={{ padding: "4px 8px", fontSize: "0.8rem" }}
+                disabled={busy}
+                onClick={() => api("toggle_member_active", { memberId: m.id })}
+                title={paused ? "Reactivar en la rotación" : "Pausar de la rotación sin borrar"}
+              >
+                {paused ? "▶️ Activar" : "⏸️ Pausar"}
+              </button>
+              <button
+                className="btn ghost"
+                style={{ padding: "4px 8px", fontSize: "0.8rem", color: "#ff8080" }}
+                disabled={busy}
+                onClick={() =>
+                  confirm(`¿Quitar a "${m.name}" del equipo ${team.name}?`) &&
+                  api("remove_member", { memberId: m.id })
+                }
+                title="Eliminar integrante (p. ej. duplicado)"
+              >
+                🗑️ Quitar
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="row" style={{ gap: 6 }}>
+        <input
+          className="text-input"
+          style={{ flex: 1, minWidth: 160, padding: "5px 10px", fontSize: "0.85rem" }}
+          placeholder="Añadir integrante…"
+          maxLength={30}
+          value={newMember}
+          onChange={(e) => setNewMember(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && newMember.trim() && !busy) {
+              api("add_member", { teamId: team.id, name: newMember }).then((ok) => {
+                if (ok) setNewMember("");
+              });
+            }
+          }}
+        />
+        <button
+          className="btn green"
+          style={{ padding: "5px 12px", fontSize: "0.85rem" }}
+          disabled={busy || !newMember.trim()}
+          onClick={() =>
+            api("add_member", { teamId: team.id, name: newMember }).then((ok) => {
+              if (ok) setNewMember("");
+            })
+          }
+        >
+          + Añadir
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function ControlPage() {
   const { state, teams, members, refetch } = useGame();
+  const onlineMemberIds = usePresence(null);
+  const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [authed, setAuthed] = useState(false);
   const [authError, setAuthError] = useState("");
@@ -190,6 +349,7 @@ export default function ControlPage() {
   const readyWagers = state.final_ready?.wagers ?? [];
   const readyAnswers = state.final_ready?.answers ?? [];
   const isSteal = state.locked_out.length >= 1 && q?.kind === "board";
+  const buzzerMode = state.buzzer_mode ?? "rotation";
 
   return (
     <main className="container" style={{ paddingBottom: 40 }}>
@@ -323,14 +483,29 @@ export default function ControlPage() {
       {/* Pregunta activa (tablero o desempate) */}
       {inQuestion && q && (
         <div className="panel" style={{ marginBottom: 12 }}>
-          <p className="title-gold" style={{ marginBottom: 6 }}>
-            {q.kind === "tiebreaker" ? "⚖️ DESEMPATE" : CATEGORIES[q.cat - 1]} ·{" "}
-            {state.phase === "dd_answering"
-              ? `⭐ Doble o nada · apuesta ${state.dd_wager} (${ddTeam?.name})`
-              : q.kind === "tiebreaker"
-              ? `Ronda ${q.round} (0 pts)`
-              : `${q.value} pts`}
-          </p>
+          <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
+            <p className="title-gold">
+              {q.kind === "tiebreaker" ? "⚖️ DESEMPATE" : CATEGORIES[q.cat - 1]} ·{" "}
+              {state.phase === "dd_answering"
+                ? `⭐ Doble o nada · apuesta ${state.dd_wager} (${ddTeam?.name})`
+                : q.kind === "tiebreaker"
+                ? `Ronda ${q.round} (0 pts)`
+                : `${q.value} pts`}
+            </p>
+            {(state.phase === "question" || state.phase === "buzzer_open") && (
+              <button
+                className={`btn ${buzzerMode === "free" ? "gold" : "ghost"}`}
+                style={{ padding: "3px 10px", fontSize: "0.8rem" }}
+                disabled={busy}
+                onClick={() =>
+                  api("set_buzzer_mode", { mode: buzzerMode === "free" ? "rotation" : "free" })
+                }
+                title="Cambiar entre Rotación con relevo y Buzzer libre"
+              >
+                {buzzerMode === "free" ? "🔥 Modo: Buzzer libre" : "🔄 Modo: Rotación + relevo"}
+              </button>
+            )}
+          </div>
           <p className="question-text" style={{ fontSize: "1.05rem" }}>{q.text}</p>
           {LETTERS.map((l) => (
             <div
@@ -366,7 +541,7 @@ export default function ControlPage() {
             {state.phase === "buzzer_open" && (
               <>
                 <span className="status-banner open" style={{ padding: "8px 14px" }}>
-                  Buzzer abierto — esperando…
+                  Buzzer abierto ({buzzerMode === "free" ? "Libre" : "Rotación + relevo"}) — esperando…
                 </span>
                 <button className="btn ghost" disabled={busy} onClick={() => api("no_answer")}>
                   Pasar / Nadie responde — revelar
@@ -601,52 +776,113 @@ export default function ControlPage() {
         </div>
       )}
 
-      {/* Equipos y ajustes */}
+      {/* Modo de buzzer y Equipos */}
       <div className="panel" style={{ marginTop: 16 }}>
-        <p style={{ fontWeight: 800, marginBottom: 8 }}>Equipos ({teams.length}/8)</p>
+        <div className="row" style={{ justifyContent: "space-between", marginBottom: 10, gap: 8 }}>
+          <p style={{ fontWeight: 800 }}>Equipos ({teams.length}/8)</p>
+          <div className="row" style={{ gap: 6 }}>
+            <span className="muted" style={{ fontSize: "0.85rem" }}>Modo de buzzer:</span>
+            <button
+              className={`btn ${buzzerMode === "rotation" ? "gold" : "ghost"}`}
+              style={{ padding: "4px 10px", fontSize: "0.85rem" }}
+              disabled={busy || buzzerMode === "rotation"}
+              onClick={() => api("set_buzzer_mode", { mode: "rotation" })}
+              title="Rota entre integrantes activos y habilita botón de relevo para compañeros"
+            >
+              🔄 Rotación + relevo
+            </button>
+            <button
+              className={`btn ${buzzerMode === "free" ? "gold" : "ghost"}`}
+              style={{ padding: "4px 10px", fontSize: "0.85rem" }}
+              disabled={busy || buzzerMode === "free"}
+              onClick={() => api("set_buzzer_mode", { mode: "free" })}
+              title="Cualquier integrante del equipo puede picar el buzzer en cualquier pregunta"
+            >
+              🔥 Buzzer libre
+            </button>
+            {buzzerMode === "rotation" && (
+              <button
+                className="btn ghost"
+                style={{ padding: "4px 10px", fontSize: "0.85rem" }}
+                disabled={busy}
+                onClick={() => api("skip_turn")}
+                title="Avanza 1 paso la rotación en todos los equipos"
+              >
+                ⏭️ Rotar turno
+              </button>
+            )}
+          </div>
+        </div>
         {teams.length === 0 && <p className="muted">Nadie se ha registrado todavía.</p>}
         {teams.map((t) => {
           const tm = members.filter((m) => m.team_id === t.id);
-          const activeIdx = tm.length > 0 ? state.question_counter % tm.length : 0;
+          const activeMember = getRotationActiveMember(tm, state.question_counter);
+          const isEditing = editingTeamId === t.id;
           return (
-            <div key={t.id} className="row" style={{ marginBottom: 8, borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: 8 }}>
-              <strong style={{ minWidth: 120, textTransform: "uppercase" }}>{t.name}</strong>
-              <span className="badge">G{t.group_num}</span>
-              {t.is_finalist && <span className="badge gold">🏆 Finalista</span>}
-              <span className="title-gold" style={{ fontSize: "1.2rem", minWidth: 55 }}>{t.score}</span>
-              <button className="btn ghost" style={{ padding: "2px 8px" }} disabled={busy} onClick={() => api("adjust_score", { teamId: t.id, delta: 100 })}>+100</button>
-              <button className="btn ghost" style={{ padding: "2px 8px" }} disabled={busy} onClick={() => api("adjust_score", { teamId: t.id, delta: 50 })}>+50</button>
-              <button className="btn ghost" style={{ padding: "2px 8px" }} disabled={busy} onClick={() => api("adjust_score", { teamId: t.id, delta: -50 })}>−50</button>
-              <button className="btn ghost" style={{ padding: "2px 8px" }} disabled={busy} onClick={() => api("adjust_score", { teamId: t.id, delta: -100 })}>−100</button>
-              <button
-                className="btn ghost"
-                style={{ padding: "2px 8px", fontSize: "0.8rem" }}
-                disabled={busy}
-                onClick={() => api("set_group", { teamId: t.id, groupNum: t.group_num === 1 ? 2 : 1 })}
-                title="Cambiar entre Grupo 1 (Ronda 1) y Grupo 2 (Ronda 2)"
-              >
-                ↔ G{t.group_num === 1 ? 2 : 1}
-              </button>
-              <button
-                className="btn ghost"
-                style={{ padding: "2px 8px", fontSize: "0.8rem" }}
-                disabled={busy}
-                onClick={() => api("toggle_finalist", { teamId: t.id })}
-                title="Marcar o desmarcar como finalista para Ronda 3"
-              >
-                {t.is_finalist ? "Quitar Finalista" : "⭐ Finalista"}
-              </button>
-              <span className="muted" style={{ fontSize: "0.85rem" }}>
-                {tm.map((m, i) => (i === activeIdx ? `▶${m.name}` : m.name)).join(" · ") || "sin integrantes"}
-              </span>
-              <button
-                className="btn ghost"
-                style={{ padding: "2px 8px", marginLeft: "auto", color: "#ff8080" }}
-                disabled={busy}
-                onClick={() => confirm(`¿Eliminar al equipo ${t.name}?`) && api("remove_team", { teamId: t.id })}
-              >
-                ✕
-              </button>
+            <div key={t.id} style={{ marginBottom: 10, borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: 10 }}>
+              <div className="row">
+                <strong style={{ minWidth: 120, textTransform: "uppercase" }}>{t.name}</strong>
+                <span className="badge">G{t.group_num}</span>
+                {t.is_finalist && <span className="badge gold">🏆 Finalista</span>}
+                <span className="title-gold" style={{ fontSize: "1.2rem", minWidth: 55 }}>{t.score}</span>
+                <button className="btn ghost" style={{ padding: "2px 8px" }} disabled={busy} onClick={() => api("adjust_score", { teamId: t.id, delta: 100 })}>+100</button>
+                <button className="btn ghost" style={{ padding: "2px 8px" }} disabled={busy} onClick={() => api("adjust_score", { teamId: t.id, delta: 50 })}>+50</button>
+                <button className="btn ghost" style={{ padding: "2px 8px" }} disabled={busy} onClick={() => api("adjust_score", { teamId: t.id, delta: -50 })}>−50</button>
+                <button className="btn ghost" style={{ padding: "2px 8px" }} disabled={busy} onClick={() => api("adjust_score", { teamId: t.id, delta: -100 })}>−100</button>
+                <button
+                  className="btn ghost"
+                  style={{ padding: "2px 8px", fontSize: "0.8rem" }}
+                  disabled={busy}
+                  onClick={() => api("set_group", { teamId: t.id, groupNum: t.group_num === 1 ? 2 : 1 })}
+                  title="Cambiar entre Grupo 1 (Ronda 1) y Grupo 2 (Ronda 2)"
+                >
+                  ↔ G{t.group_num === 1 ? 2 : 1}
+                </button>
+                <button
+                  className="btn ghost"
+                  style={{ padding: "2px 8px", fontSize: "0.8rem" }}
+                  disabled={busy}
+                  onClick={() => api("toggle_finalist", { teamId: t.id })}
+                  title="Marcar o desmarcar como finalista para Ronda 3"
+                >
+                  {t.is_finalist ? "Quitar Finalista" : "⭐ Finalista"}
+                </button>
+                <span className="muted" style={{ fontSize: "0.85rem" }}>
+                  {tm.length === 0
+                    ? "sin integrantes"
+                    : tm.map((m, idx) => {
+                        const dot = onlineMemberIds.has(m.id) ? "🟢" : "⚪";
+                        const turn = buzzerMode === "rotation" && m.id === activeMember?.id ? "▶" : "";
+                        const paused = m.is_active === false ? " (pausa)" : "";
+                        return `${idx > 0 ? " · " : ""}${dot}${turn}${m.name}${paused}`;
+                      })}
+                </span>
+                <button
+                  className={`btn ${isEditing ? "gold" : "ghost"}`}
+                  style={{ padding: "2px 8px", marginLeft: "auto", fontSize: "0.8rem" }}
+                  onClick={() => setEditingTeamId(isEditing ? null : t.id)}
+                >
+                  {isEditing ? "Cerrar" : "✏️ Editar"}
+                </button>
+                <button
+                  className="btn ghost"
+                  style={{ padding: "2px 8px", color: "#ff8080" }}
+                  disabled={busy}
+                  onClick={() => confirm(`¿Eliminar al equipo ${t.name}?`) && api("remove_team", { teamId: t.id })}
+                >
+                  ✕
+                </button>
+              </div>
+              {isEditing && (
+                <TeamEditPanel
+                  team={t}
+                  teamMembers={tm}
+                  activeMemberId={buzzerMode === "rotation" ? activeMember?.id : undefined}
+                  onlineIds={onlineMemberIds}
+                  busy={busy}
+                  api={api}
+                />
+              )}
             </div>
           );
         })}

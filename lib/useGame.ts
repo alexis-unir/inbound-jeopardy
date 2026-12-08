@@ -10,12 +10,14 @@ export function useGame() {
   const [members, setMembers] = useState<Member[]>([]);
   const [connected, setConnected] = useState(false);
 
+  const connectedRef = useRef(false);
+
   const refetch = useCallback(async () => {
     const sb = getSupabase();
     const [s, t, m] = await Promise.all([
       sb.from("game_state").select("*").eq("id", 1).single(),
-      sb.from("teams").select("*").order("created_at"),
-      sb.from("members").select("*").order("created_at"),
+      sb.from("teams").select("*").order("created_at").order("id"),
+      sb.from("members").select("*").order("created_at").order("id"),
     ]);
     if (s.data) setState(s.data as GameState);
     if (t.data) setTeams(t.data as Team[]);
@@ -38,18 +40,81 @@ export function useGame() {
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "teams" }, refetch)
       .on("postgres_changes", { event: "*", schema: "public", table: "members" }, refetch)
-      .subscribe((status) => setConnected(status === "SUBSCRIBED"));
+      .subscribe((status) => {
+        const isSub = status === "SUBSCRIBED";
+        connectedRef.current = isSub;
+        setConnected(isSub);
+        if (isSub) refetch();
+      });
 
-    // Respaldo por si algún evento realtime se pierde.
-    const poll = setInterval(refetch, 5000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refetch();
+    };
+    window.addEventListener("focus", refetch);
+    window.addEventListener("online", refetch);
+    document.addEventListener("visibilitychange", onVisible);
+
+    // Respaldo más frecuente si el canal realtime se desconecta.
+    let tick = 0;
+    const poll = setInterval(() => {
+      tick += 1;
+      if (!connectedRef.current || tick % 2 === 0) refetch();
+    }, 2500);
 
     return () => {
       sb.removeChannel(channel);
+      window.removeEventListener("focus", refetch);
+      window.removeEventListener("online", refetch);
+      document.removeEventListener("visibilitychange", onVisible);
       clearInterval(poll);
     };
   }, [refetch]);
 
   return { state, teams, members, connected, refetch };
+}
+
+/**
+ * Rastrea en tiempo real qué integrantes están conectados en `/equipo`.
+ * Devuelve un Set con los `memberId` activos en este instante.
+ */
+export function usePresence(member?: { memberId: string; teamId: string } | null): Set<string> {
+  const [onlineIds, setOnlineIds] = useState<Set<string>>(new Set());
+  const memberId = member?.memberId ?? "";
+  const teamId = member?.teamId ?? "";
+
+  useEffect(() => {
+    const sb = getSupabase();
+    const presenceKey = memberId || `observer-${Math.random().toString(36).slice(2, 10)}`;
+    const channel = sb.channel("seopardy-presence", {
+      config: { presence: { key: presenceKey } },
+    });
+
+    const syncState = () => {
+      const ps = channel.presenceState<{ memberId?: string }>();
+      const next = new Set<string>();
+      Object.values(ps).forEach((entries) => {
+        entries.forEach((entry) => {
+          if (entry.memberId) next.add(entry.memberId);
+        });
+      });
+      setOnlineIds(next);
+    };
+
+    channel
+      .on("presence", { event: "sync" }, syncState)
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED" && memberId) {
+          channel.track({ memberId, teamId }).catch(() => {});
+        }
+      });
+
+    return () => {
+      if (memberId) channel.untrack().catch(() => {});
+      sb.removeChannel(channel);
+    };
+  }, [memberId, teamId]);
+
+  return onlineIds;
 }
 
 // ── Sonidos y música con archivos mp3 (public/sounds) ─────────────────
@@ -297,8 +362,12 @@ export const music = {
   },
 };
 
-// Desbloquea la reproducción con el primer gesto del usuario y precarga todo.
+// Desbloquea la reproducción con el primer gesto del usuario y precarga todo (idempotente).
+let audioUnlocked = false;
 export function unlockAudio() {
+  ensureAudioCtx();
+  if (audioUnlocked) return;
+  audioUnlocked = true;
   (Object.keys(SFX_FILES) as SfxName[]).forEach((n) => {
     const el = sfxEl(n);
     if (!el) return;
@@ -314,6 +383,4 @@ export function unlockAudio() {
       });
   });
   (Object.keys(MUSIC_FILES) as MusicName[]).forEach((n) => musicEl(n));
-  // Crea/reanuda el AudioContext del beep aprovechando el gesto.
-  ensureAudioCtx();
 }

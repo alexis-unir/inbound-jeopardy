@@ -2,7 +2,16 @@ import { NextResponse } from "next/server";
 import { getAdmin } from "@/lib/supabaseAdmin";
 import { ANSWERS, BANK_DAILY_DOUBLES, EXPLANATIONS } from "@/lib/answers.server";
 import { getQuestion, type Letter } from "@/lib/questions";
-import { getActiveTeams, type FinalResultItem, type GameState, type Team } from "@/lib/types";
+import {
+  cleanDisplayName,
+  getActiveTeams,
+  normalizeNameKey,
+  type BuzzerMode,
+  type FinalResultItem,
+  type GameState,
+  type Member,
+  type Team,
+} from "@/lib/types";
 import { rebuildFinalReady } from "@/lib/finalHelper.server";
 
 export const dynamic = "force-dynamic";
@@ -166,6 +175,21 @@ export async function POST(req: Request) {
           buzzed_member_name: null,
           last_result: null,
         });
+        return NextResponse.json({ ok: true });
+      }
+
+      case "set_buzzer_mode": {
+        const mode = String(body.mode ?? "") as BuzzerMode;
+        if (mode !== "rotation" && mode !== "free") {
+          return NextResponse.json({ error: "Modo de buzzer inválido" }, { status: 400 });
+        }
+        await setState({ buzzer_mode: mode });
+        return NextResponse.json({ ok: true, mode });
+      }
+
+      case "skip_turn": {
+        const st = await getState();
+        await setState({ question_counter: st.question_counter + 1 });
         return NextResponse.json({ ok: true });
       }
 
@@ -518,6 +542,104 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: true });
       }
 
+      case "rename_team": {
+        const teamId: string = body.teamId;
+        const name = cleanDisplayName(String(body.name ?? ""));
+        if (!teamId || !name) {
+          return NextResponse.json({ error: "Escribe un nombre válido para el equipo" }, { status: 400 });
+        }
+        const teams = await getTeams();
+        const key = normalizeNameKey(name);
+        if (teams.some((t) => t.id !== teamId && normalizeNameKey(t.name) === key)) {
+          return NextResponse.json({ error: "Ya existe otro equipo con ese nombre" }, { status: 400 });
+        }
+        const { error } = await getAdmin().from("teams").update({ name }).eq("id", teamId);
+        if (error) throw new Error(error.message);
+        return NextResponse.json({ ok: true });
+      }
+
+      case "add_member": {
+        const teamId: string = body.teamId;
+        const name = cleanDisplayName(String(body.name ?? ""));
+        if (!teamId || !name) {
+          return NextResponse.json({ error: "Escribe el nombre del integrante" }, { status: 400 });
+        }
+        const admin = getAdmin();
+        const { data: existing, error: e1 } = await admin
+          .from("members")
+          .select("*")
+          .eq("team_id", teamId);
+        if (e1) throw new Error(e1.message);
+        const key = normalizeNameKey(name);
+        if (((existing ?? []) as Member[]).some((m) => normalizeNameKey(m.name) === key)) {
+          return NextResponse.json(
+            { error: "Ya existe un integrante con ese nombre en el equipo" },
+            { status: 400 }
+          );
+        }
+        const { error: e2 } = await admin
+          .from("members")
+          .insert({ team_id: teamId, name, is_active: true });
+        if (e2) throw new Error(e2.message);
+        return NextResponse.json({ ok: true });
+      }
+
+      case "rename_member": {
+        const memberId: string = body.memberId;
+        const name = cleanDisplayName(String(body.name ?? ""));
+        if (!memberId || !name) {
+          return NextResponse.json({ error: "Escribe un nombre válido" }, { status: 400 });
+        }
+        const admin = getAdmin();
+        const { data: target, error: e1 } = await admin
+          .from("members")
+          .select("id, team_id")
+          .eq("id", memberId)
+          .single();
+        if (e1) throw new Error(e1.message);
+        const { data: siblings, error: e2 } = await admin
+          .from("members")
+          .select("id, name")
+          .eq("team_id", target.team_id);
+        if (e2) throw new Error(e2.message);
+        const key = normalizeNameKey(name);
+        if ((siblings ?? []).some((m) => m.id !== memberId && normalizeNameKey(m.name) === key)) {
+          return NextResponse.json(
+            { error: "Ya existe otro integrante con ese nombre en el equipo" },
+            { status: 400 }
+          );
+        }
+        const { error: e3 } = await admin.from("members").update({ name }).eq("id", memberId);
+        if (e3) throw new Error(e3.message);
+        return NextResponse.json({ ok: true });
+      }
+
+      case "toggle_member_active": {
+        const memberId: string = body.memberId;
+        if (!memberId) return NextResponse.json({ error: "Integrante inválido" }, { status: 400 });
+        const admin = getAdmin();
+        const { data: m, error: e1 } = await admin
+          .from("members")
+          .select("is_active")
+          .eq("id", memberId)
+          .single();
+        if (e1) throw new Error(e1.message);
+        const { error: e2 } = await admin
+          .from("members")
+          .update({ is_active: !(m.is_active ?? true) })
+          .eq("id", memberId);
+        if (e2) throw new Error(e2.message);
+        return NextResponse.json({ ok: true });
+      }
+
+      case "remove_member": {
+        const memberId: string = body.memberId;
+        if (!memberId) return NextResponse.json({ error: "Integrante inválido" }, { status: 400 });
+        const { error } = await getAdmin().from("members").delete().eq("id", memberId);
+        if (error) throw new Error(error.message);
+        return NextResponse.json({ ok: true });
+      }
+
       case "remove_team": {
         const teamId: string = body.teamId;
         const { error } = await getAdmin().from("teams").delete().eq("id", teamId);
@@ -533,6 +655,7 @@ export async function POST(req: Request) {
         await setState({
           round: 1,
           phase: "lobby",
+          buzzer_mode: "rotation",
           current_question_id: null,
           buzzed_team_id: null,
           buzzed_member_name: null,

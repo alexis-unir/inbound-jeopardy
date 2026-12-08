@@ -27,10 +27,13 @@ export type FinalResultItem = {
   newScore: number;
 };
 
+export type BuzzerMode = "rotation" | "free";
+
 export type GameState = {
   id: number;
   round: 1 | 2 | 3;
   phase: Phase;
+  buzzer_mode: BuzzerMode;
   current_question_id: string | null;
   buzzed_team_id: string | null;
   buzzed_member_name: string | null;
@@ -60,6 +63,7 @@ export type Member = {
   id: string;
   team_id: string;
   name: string;
+  is_active: boolean;
   created_at: string;
 };
 
@@ -71,4 +75,32 @@ export function isTeamActiveInRound(team: Team, round: 1 | 2 | 3): boolean {
 
 export function getActiveTeams(teams: Team[], round: 1 | 2 | 3): Team[] {
   return teams.filter((t) => isTeamActiveInRound(t, round));
+}
+
+/**
+ * Devuelve el integrante en turno según el contador de preguntas.
+ * Ignora integrantes pausados (`is_active === false`), salvo si todos lo están.
+ */
+export function getRotationActiveMember(
+  teamMembers: Member[],
+  questionCounter: number
+): Member | undefined {
+  if (teamMembers.length === 0) return undefined;
+  const activePool = teamMembers.filter((m) => m.is_active !== false);
+  const pool = activePool.length > 0 ? activePool : teamMembers;
+  const idx = Math.max(0, questionCounter) % pool.length;
+  return pool[idx];
+}
+
+/** Limpia espacios repetidos y recorta a 30 caracteres para mostrar/guardar nombres. */
+export function cleanDisplayName(raw: string): string {
+  return raw.trim().replace(/\s+/g, " ").slice(0, 30);
+}
+
+/** Clave normalizada (sin acentos ni mayúsculas) para evitar duplicados al reconectar. */
+export function normalizeNameKey(raw: string): string {
+  return cleanDisplayName(raw)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
 }

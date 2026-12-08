@@ -11,7 +11,7 @@ const LETTERS: Letter[] = ["a", "b", "c", "d"];
 const RULES = [
   { icon: "👥", text: "8 equipos en 3 rondas: Ronda 1 (equipos 1–4) y Ronda 2 (equipos 5–8); avanzan los 2 mejores de cada grupo." },
   { icon: "🏆", text: "Ronda 3 (Gran Final): los 4 finalistas inician en 0 puntos, con valores dobles y Apuesta Final." },
-  { icon: "🔔", text: "Cuando se habilite el buzzer, el primer equipo en picar gana la palabra (el turno rota entre integrantes)." },
+  { icon: "🔔", text: "Cuando se habilite el buzzer, el primer equipo en picar gana la palabra (por turnos con relevo o en modo libre)." },
   { icon: "✅", text: "Acierto: suman puntos. Fallo: los pierden y otro equipo puede intentar el robo." },
   { icon: "⭐", text: "Hay 2 casillas Doble o nada ocultas por tablero: solo ese equipo responde y apuesta antes de ver la pregunta." },
 ];
