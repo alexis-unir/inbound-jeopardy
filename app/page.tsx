@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BrandLogo, IconGamepad, IconSliders, IconTv } from "@/lib/icons";
+import { BrandLogo, IconGamepad, IconSliders, IconTv, IconUser } from "@/lib/icons";
 
 export default function Home() {
   return (
@@ -27,6 +27,14 @@ export default function Home() {
         >
           <IconGamepad size={20} />
           <span>Soy participante (equipo)</span>
+        </Link>
+        <Link
+          href="/juego-singular"
+          className="btn"
+          style={{ width: "100%", textDecoration: "none", padding: 14 }}
+        >
+          <IconUser size={20} />
+          <span>Modo individual (1 jugador)</span>
         </Link>
         <Link
           href="/exhibicion"
