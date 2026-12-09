@@ -560,6 +560,8 @@ export default function ControlPage() {
                       ? `Doble o nada · ${state.dd_wager} (${ddTeam?.name})`
                       : q.kind === "tiebreaker"
                       ? `Ronda ${q.round}`
+                      : isSteal && (state.phase === "buzzer_open" || state.phase === "answering")
+                      ? `Rebote · ${Math.round(q.value / 2)} pts`
                       : `${q.value} pts`}
                   </span>
                 </div>
@@ -609,7 +611,9 @@ export default function ControlPage() {
                   <>
                     <span className="status-banner open" style={{ width: "auto", padding: "8px 14px", fontSize: "0.95rem" }}>
                       <IconBell size={16} />
-                      <span>Buzzer abierto ({buzzerMode === "free" ? "Libre" : "Rotación + relevo"})</span>
+                      <span>
+                        {isSteal ? `Rebote abierto (${Math.round(q.value / 2)} pts)` : "Buzzer abierto"} · {buzzerMode === "free" ? "Libre" : "Rotación + relevo"}
+                      </span>
                     </span>
                     <button className="btn ghost" disabled={busy} onClick={() => api("no_answer")}>
                       Pasar / Nadie responde — revelar
@@ -637,22 +641,19 @@ export default function ControlPage() {
                       <>
                         <button className="btn green" disabled={busy} onClick={() => api("judge", { correct: true })}>
                           <IconCheck size={16} />
-                          <span>Correcto (+{q.value})</span>
+                          <span>
+                            {isSteal
+                              ? `Rebote correcto (+${Math.round(q.value / 2)})`
+                              : `Correcto (+${q.value})`}
+                          </span>
                         </button>
-                        {isSteal && (
-                          <button
-                            className="btn green"
-                            disabled={busy}
-                            onClick={() => api("judge", { correct: true, halfValue: true })}
-                            title="Regla opcional de rebote a mitad de valor"
-                          >
-                            <IconCheck size={16} />
-                            <span>Rebote mitad (+{Math.round(q.value / 2)})</span>
-                          </button>
-                        )}
                         <button className="btn red" disabled={busy} onClick={() => api("judge", { correct: false })}>
                           <IconX size={16} />
-                          <span>Incorrecto (−{q.value})</span>
+                          <span>
+                            {isSteal
+                              ? `Rebote incorrecto (−${Math.round(q.value / 2)})`
+                              : `Incorrecto (−${q.value})`}
+                          </span>
                         </button>
                       </>
                     )}

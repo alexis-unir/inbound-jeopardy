@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Board, FinalRanking, Scoreboard } from "@/lib/components";
 import {
   BrandLogo,
@@ -38,7 +38,7 @@ const RULES = [
   },
   {
     Icon: IconCheck,
-    text: "Acierto: suman puntos. Fallo: los pierden y otro equipo puede intentar el robo.",
+    text: "Acierto: suman puntos. Fallo: los pierden y otro equipo puede intentar el rebote por la mitad de los puntos.",
   },
   {
     Icon: IconStar,
@@ -120,11 +120,36 @@ function LobbySplash() {
   );
 }
 
+type FlipCover = {
+  rect: { left: number; top: number; width: number; height: number };
+  cat: string;
+  val: string;
+  dx: number;
+  dy: number;
+  sx: number;
+  sy: number;
+  mode: "open" | "close";
+};
+
 export default function ExhibicionPage() {
   const { state, teams } = useGame();
   const [needsGesture, setNeedsGesture] = useState(false);
   const [gestureTick, setGestureTick] = useState(0);
+  const [finalSeconds, setFinalSeconds] = useState(60);
+  const [roundStinger, setRoundStinger] = useState<2 | 3 | null>(null);
+  const [flipCover, setFlipCover] = useState<FlipCover | null>(null);
+  const [closingQid, setClosingQid] = useState<string | null>(null);
+
   const prevPhase = useRef<string | null>(null);
+  const prevAnimPhase = useRef<string | null>(null);
+  const prevAnimQid = useRef<string | null>(null);
+  const prevRoundRef = useRef<number | null>(null);
+
+  const cellRectsRef = useRef<Record<string, DOMRect>>({});
+  const questionStageRef = useRef<HTMLDivElement | null>(null);
+  const ddStageRef = useRef<HTMLDivElement | null>(null);
+  const lastStageRectRef = useRef<DOMRect | null>(null);
+  const flipCoverRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     unlockAudio();
@@ -144,6 +169,51 @@ export default function ExhibicionPage() {
     };
   }, []);
 
+  // Temporizador visual en vivo de 60s para Apuesta Final.
+  useEffect(() => {
+    if (state?.phase !== "final_answering") {
+      setFinalSeconds(60);
+      return;
+    }
+    const timer = setInterval(() => {
+      setFinalSeconds((s) => (s > 0 ? s - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [state?.phase]);
+
+  // Limpieza garantizada del stinger y del flipCover independiente de actualizaciones de state.
+  useEffect(() => {
+    if (!roundStinger) return;
+    const t = setTimeout(() => setRoundStinger(null), 2600);
+    return () => clearTimeout(t);
+  }, [roundStinger]);
+
+  useEffect(() => {
+    if (!flipCover) return;
+    const ms = flipCover.mode === "open" ? 560 : 520;
+    const t = setTimeout(() => {
+      setFlipCover(null);
+      setClosingQid(null);
+    }, ms);
+    return () => clearTimeout(t);
+  }, [flipCover]);
+
+  // Cortinilla breve cuando cambia la ronda (1 -> 2 o 2 -> 3).
+  useEffect(() => {
+    if (!state) return;
+    if (prevRoundRef.current === null) {
+      prevRoundRef.current = state.round;
+      return;
+    }
+    if (prevRoundRef.current !== state.round) {
+      prevRoundRef.current = state.round;
+      if (state.round === 2 || state.round === 3) {
+        setRoundStinger(state.round);
+      }
+    }
+  }, [state]);
+
+  // Audio y música sincronizados con cada fase.
   useEffect(() => {
     if (!state) return;
     const p = prevPhase.current;
@@ -184,6 +254,170 @@ export default function ExhibicionPage() {
     if (state.phase === "final_revealed") sounds.play("winningPoints");
   }, [state, gestureTick]);
 
+  // Guarda posiciones de las casillas del tablero y la tarjeta activa, y dispara Flip-Box 3D al abrir/cerrar.
+  useLayoutEffect(() => {
+    if (!state) return;
+
+    const snapshotBoard = () => {
+      const map: Record<string, DOMRect> = {};
+      document.querySelectorAll<HTMLElement>("[data-qid]").forEach((el) => {
+        const id = el.dataset.qid;
+        if (id) map[id] = el.getBoundingClientRect();
+      });
+      if (Object.keys(map).length > 0) cellRectsRef.current = map;
+    };
+
+    if (state.phase === "board") {
+      snapshotBoard();
+    }
+
+    const activeEl =
+      state.phase === "dd_wager" ? ddStageRef.current : questionStageRef.current;
+    if (activeEl) {
+      lastStageRectRef.current = activeEl.getBoundingClientRect();
+    }
+
+    const fromPhase = prevAnimPhase.current;
+    const fromQid = prevAnimQid.current;
+    const toPhase = state.phase;
+    const toQid = state.current_question_id;
+
+    prevAnimPhase.current = toPhase;
+    prevAnimQid.current = toQid;
+
+    if (!fromPhase || fromPhase === toPhase) return;
+
+    // 1) Abrir casilla: board -> question / dd_wager
+    if (fromPhase === "board" && (toPhase === "question" || toPhase === "dd_wager") && toQid) {
+      const origin = cellRectsRef.current[toQid];
+      const targetEl = toPhase === "dd_wager" ? ddStageRef.current : questionStageRef.current;
+      const qObj = getQuestion(toQid);
+      if (targetEl && origin && qObj) {
+        const target = targetEl.getBoundingClientRect();
+        const dx = origin.left + origin.width / 2 - (target.left + target.width / 2);
+        const dy = origin.top + origin.height / 2 - (target.top + target.height / 2);
+        const sx = Math.max(0.08, origin.width / Math.max(1, target.width));
+        const sy = Math.max(0.08, origin.height / Math.max(1, target.height));
+
+        targetEl.animate(
+          [
+            {
+              transform: `perspective(1200px) translate(${dx}px, ${dy}px) scale(${sx}, ${sy}) rotateY(-180deg)`,
+              opacity: 0,
+            },
+            {
+              transform: `perspective(1200px) translate(${dx * 0.45}px, ${dy * 0.45}px) scale(${(sx + 1) / 2}, ${(sy + 1) / 2}) rotateY(-90deg)`,
+              opacity: 0.2,
+              offset: 0.48,
+            },
+            {
+              transform: "perspective(1200px) translate(0, 0) scale(1, 1) rotateY(0deg)",
+              opacity: 1,
+            },
+          ],
+          { duration: 540, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "both" }
+        );
+
+        setFlipCover({
+          rect: { left: target.left, top: target.top, width: target.width, height: target.height },
+          cat: qObj.kind === "tiebreaker" ? "Desempate" : CATEGORIES[qObj.cat - 1],
+          val: toPhase === "dd_wager" ? "DOBLE O NADA" : `${qObj.value} PTS`,
+          dx,
+          dy,
+          sx,
+          sy,
+          mode: "open",
+        });
+      } else if (targetEl) {
+        targetEl.animate(
+          [
+            { transform: "scale(0.94)", opacity: 0 },
+            { transform: "scale(1)", opacity: 1 },
+          ],
+          { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "both" }
+        );
+      }
+    }
+
+    // 2) Volver al tablero: revealed / question / dd -> board
+    const questionPhases = ["question", "buzzer_open", "answering", "dd_wager", "dd_answering", "revealed"];
+    if (questionPhases.includes(fromPhase) && toPhase === "board" && fromQid) {
+      const destEl = document.querySelector<HTMLElement>(`[data-qid="${fromQid}"]`);
+      const fromRect = lastStageRectRef.current;
+      const qObj = getQuestion(fromQid);
+      if (destEl && fromRect && qObj) {
+        const dest = destEl.getBoundingClientRect();
+        const dx = dest.left + dest.width / 2 - (fromRect.left + fromRect.width / 2);
+        const dy = dest.top + dest.height / 2 - (fromRect.top + fromRect.height / 2);
+        const sx = Math.max(0.08, dest.width / Math.max(1, fromRect.width));
+        const sy = Math.max(0.08, dest.height / Math.max(1, fromRect.height));
+
+        setClosingQid(fromQid);
+        setFlipCover({
+          rect: { left: fromRect.left, top: fromRect.top, width: fromRect.width, height: fromRect.height },
+          cat: CATEGORIES[qObj.cat - 1],
+          val: `${qObj.value} PTS`,
+          dx,
+          dy,
+          sx,
+          sy,
+          mode: "close",
+        });
+      }
+    }
+  }, [state]);
+
+  // Dispara el Keyframe Web Animation en la portada del Flip Cover cuando aparece.
+  useLayoutEffect(() => {
+    const el = flipCoverRef.current;
+    if (!el || !flipCover) return;
+    const { dx, dy, sx, sy, mode } = flipCover;
+    if (mode === "open") {
+      el.animate(
+        [
+          {
+            transform: `perspective(1200px) translate(${dx}px, ${dy}px) scale(${sx}, ${sy}) rotateY(0deg)`,
+            opacity: 1,
+          },
+          {
+            transform: `perspective(1200px) translate(${dx * 0.45}px, ${dy * 0.45}px) scale(${(sx + 1) / 2}, ${(sy + 1) / 2}) rotateY(90deg)`,
+            opacity: 0.9,
+            offset: 0.48,
+          },
+          {
+            transform: "perspective(1200px) translate(0, 0) scale(1, 1) rotateY(180deg)",
+            opacity: 0,
+            offset: 0.52,
+          },
+          {
+            transform: "perspective(1200px) translate(0, 0) scale(1, 1) rotateY(180deg)",
+            opacity: 0,
+          },
+        ],
+        { duration: 540, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "both" }
+      );
+    } else {
+      el.animate(
+        [
+          {
+            transform: "perspective(1200px) translate(0, 0) scale(1, 1) rotateY(0deg)",
+            opacity: 0.96,
+          },
+          {
+            transform: `perspective(1200px) translate(${dx * 0.5}px, ${dy * 0.5}px) scale(${(sx + 1) / 2}, ${(sy + 1) / 2}) rotateY(90deg)`,
+            opacity: 0.9,
+            offset: 0.5,
+          },
+          {
+            transform: `perspective(1200px) translate(${dx}px, ${dy}px) scale(${sx}, ${sy}) rotateY(180deg)`,
+            opacity: 0,
+          },
+        ],
+        { duration: 430, easing: "cubic-bezier(0.4, 0, 0.2, 1)", fill: "both" }
+      );
+    }
+  }, [flipCover]);
+
   if (!state) {
     return (
       <main className="container center-col" style={{ minHeight: "100vh", justifyContent: "center" }}>
@@ -221,6 +455,7 @@ export default function ExhibicionPage() {
   const q = state.current_question_id ? getQuestion(state.current_question_id) : null;
   const buzzedTeam = teams.find((t) => t.id === state.buzzed_team_id);
   const ddTeam = teams.find((t) => t.id === state.dd_team_id);
+  const isSteal = state.locked_out.length >= 1 && q?.kind === "board";
   const showQuestion =
     q && ["question", "buzzer_open", "answering", "dd_answering", "revealed"].includes(state.phase);
 
@@ -228,10 +463,50 @@ export default function ExhibicionPage() {
   const readyWagers = state.final_ready?.wagers ?? [];
   const readyAnswers = state.final_ready?.answers ?? [];
 
+  const questionCardClasses = [
+    "question-card",
+    "stagger-options",
+    state.phase === "buzzer_open" ? "buzzer-live" : "",
+    state.phase === "buzzer_open" && isSteal ? "rebound-shake" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
     <main className="exhibicion-shell">
       {audioNotice}
       <VolumeControl />
+
+      {flipCover && (
+        <div
+          ref={flipCoverRef}
+          className="flip-tile-cover"
+          style={{
+            left: flipCover.rect.left,
+            top: flipCover.rect.top,
+            width: flipCover.rect.width,
+            height: flipCover.rect.height,
+          }}
+        >
+          <span className="flip-cover-cat">{flipCover.cat}</span>
+          <span className="flip-cover-val">{flipCover.val}</span>
+        </div>
+      )}
+
+      {roundStinger && (
+        <div className="round-stinger" aria-live="polite">
+          <BrandLogo size="md" />
+          <div className="round-stinger-title">
+            {roundStinger === 2 ? "Ronda 2" : "Gran Final"}
+          </div>
+          <div className="round-stinger-bar" />
+          <div className="round-stinger-sub">
+            {roundStinger === 2
+              ? "Turno del Grupo 2 · Equipos 5–8"
+              : "Ronda 3 · Los 4 finalistas inician en 0 puntos"}
+          </div>
+        </div>
+      )}
 
       {state.phase !== "game_over" && (
         <header className="broadcast-topbar">
@@ -295,12 +570,18 @@ export default function ExhibicionPage() {
               <IconTrophy size={18} />
               <span>Apuesta Final · {FINAL_QUESTION.tema}</span>
             </span>
-            <span className="lower-third-val">60s</span>
+            <span className="lower-third-val tabular">{finalSeconds}s</span>
           </div>
-          <div className="question-card">
+          <div className="countdown-track">
+            <div
+              className={`countdown-fill${finalSeconds <= 15 ? " urgent" : ""}`}
+              style={{ width: `${(finalSeconds / 60) * 100}%` }}
+            />
+          </div>
+          <div className="question-card stagger-options">
             <p className="question-text">{FINAL_QUESTION.text}</p>
-            {LETTERS.map((l) => (
-              <div key={l} className="option">
+            {LETTERS.map((l, idx) => (
+              <div key={l} className="option" style={{ animationDelay: `${120 + idx * 50}ms` }}>
                 <span className="letter">{l}</span>
                 <span>{FINAL_QUESTION.options[l]}</span>
               </div>
@@ -341,15 +622,18 @@ export default function ExhibicionPage() {
           </div>
           <div className="question-card">
             <p className="question-text">{FINAL_QUESTION.text}</p>
-            {LETTERS.map((l) => (
-              <div
-                key={l}
-                className={`option${state.revealed_answer === l ? " correct-reveal" : ""}`}
-              >
-                <span className="letter">{l}</span>
-                <span>{FINAL_QUESTION.options[l]}</span>
-              </div>
-            ))}
+            {LETTERS.map((l) => {
+              const isCorrect = state.revealed_answer === l;
+              return (
+                <div
+                  key={l}
+                  className={`option${isCorrect ? " correct-reveal" : " dimmed"}`}
+                >
+                  <span className="letter">{l}</span>
+                  <span>{FINAL_QUESTION.options[l]}</span>
+                </div>
+              );
+            })}
             {state.revealed_explanation && (
               <div className="explanation-box">
                 <strong>Explicación:</strong> {state.revealed_explanation}
@@ -385,7 +669,7 @@ export default function ExhibicionPage() {
           </div>
         </div>
       ) : state.phase === "dd_wager" ? (
-        <div className="center-col" style={{ margin: "auto 0" }}>
+        <div ref={ddStageRef} className="center-col" style={{ margin: "auto 0" }}>
           <div className="dd-splash" style={{ display: "inline-flex", alignItems: "center", gap: 14 }}>
             <IconStar size={44} fill="currentColor" />
             <span>Doble o nada</span>
@@ -398,7 +682,7 @@ export default function ExhibicionPage() {
           </p>
         </div>
       ) : showQuestion && q ? (
-        <div style={{ width: "100%", maxWidth: 1120, margin: "0 auto" }}>
+        <div ref={questionStageRef} className="question-stage">
           <div className="lower-third">
             <span className="lower-third-cat">
               {q.kind === "tiebreaker" ? <IconScale size={18} /> : null}
@@ -409,24 +693,28 @@ export default function ExhibicionPage() {
                 ? `Ronda ${q.round}`
                 : state.phase === "dd_answering"
                 ? `Doble o nada · ${state.dd_wager} pts`
+                : isSteal && (state.phase === "buzzer_open" || state.phase === "answering")
+                ? `Rebote · ${Math.round(q.value / 2)} pts`
                 : `${q.value} pts`}
             </span>
           </div>
-          <div className="question-card">
+          <div key={q.id} className={questionCardClasses}>
             <p className="question-text">{q.text}</p>
-            {LETTERS.map((l) => (
-              <div
-                key={l}
-                className={`option${
-                  state.phase === "revealed" && state.revealed_answer === l
-                    ? " correct-reveal"
-                    : ""
-                }`}
-              >
-                <span className="letter">{l}</span>
-                <span>{q.options[l]}</span>
-              </div>
-            ))}
+            {LETTERS.map((l, idx) => {
+              const isRevealed = state.phase === "revealed";
+              const isCorrect = isRevealed && state.revealed_answer === l;
+              const isDimmed = isRevealed && state.revealed_answer !== l;
+              return (
+                <div
+                  key={l}
+                  style={{ animationDelay: `${220 + idx * 55}ms` }}
+                  className={`option${isCorrect ? " correct-reveal" : ""}${isDimmed ? " dimmed" : ""}`}
+                >
+                  <span className="letter">{l}</span>
+                  <span>{q.options[l]}</span>
+                </div>
+              );
+            })}
             {state.phase === "revealed" && state.revealed_explanation && (
               <div className="explanation-box">
                 <strong>Explicación:</strong> {state.revealed_explanation}
@@ -441,29 +729,34 @@ export default function ExhibicionPage() {
               </div>
             )}
             {state.phase === "buzzer_open" && (
-              <div className="status-banner open">
+              <div className="status-banner open cue-in">
                 <IconBell size={20} />
-                <span>¡BUZZER ABIERTO! ¡Piquen ahora!</span>
+                <span>
+                  {isSteal
+                    ? `¡REBOTE ABIERTO por ${Math.round(q.value / 2)} pts! ¡Piquen ahora!`
+                    : "¡BUZZER ABIERTO! ¡Piquen ahora!"}
+                </span>
               </div>
             )}
             {state.phase === "answering" && (
-              <div className="status-banner answering">
+              <div className="status-banner answering cue-in">
                 <IconMic size={20} />
                 <span>
-                  {buzzedTeam?.name ?? "Equipo"} tiene la palabra
+                  {buzzedTeam?.name ?? "Equipo"}{" "}
+                  {isSteal ? `va por el rebote (${Math.round(q.value / 2)} pts)` : "tiene la palabra"}
                   {state.buzzed_member_name ? ` — responde ${state.buzzed_member_name}` : ""}
                 </span>
               </div>
             )}
             {state.phase === "dd_answering" && (
-              <div className="status-banner dd">
+              <div className="status-banner dd cue-in">
                 <IconStar size={20} fill="currentColor" />
                 <span>Doble o nada — responde {ddTeam?.name ?? ""} (apuesta: {state.dd_wager} pts)</span>
               </div>
             )}
             {state.phase === "revealed" && (
               <div
-                className={`status-banner ${
+                className={`status-banner cue-in ${
                   state.last_result === "correct" ? "open" : "closed"
                 }`}
               >
@@ -481,7 +774,7 @@ export default function ExhibicionPage() {
         </div>
       ) : (
         <div style={{ width: "100%", flex: 1, display: "flex", alignItems: "center" }}>
-          <Board state={state} />
+          <Board state={state} closingQid={closingQid} />
         </div>
       )}
 

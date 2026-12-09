@@ -333,6 +333,8 @@ export default function EquipoPage() {
   const buzzedTeam = teams.find((t) => t.id === state?.buzzed_team_id);
   const ddTeam = teams.find((t) => t.id === state?.dd_team_id);
   const weBuzzed = state?.buzzed_team_id === session.teamId;
+  const isSteal = (state?.locked_out.length ?? 0) >= 1 && q?.kind === "board";
+  const reboundPts = q ? Math.round(q.value / 2) : 0;
   const activeTeams = state ? getActiveTeams(teams, state.round) : teams;
 
   let statusText = "Esperando al moderador…";
@@ -377,18 +379,20 @@ export default function EquipoPage() {
             statusText = "Su equipo ya falló esta pregunta";
             statusIcon = <IconX size={18} />;
           } else if (buzzerMode === "free") {
-            statusText = "BUZZER LIBRE — ¡pica cualquiera del equipo!";
+            statusText = isSteal
+              ? `REBOTE LIBRE (${reboundPts} pts) — ¡pica cualquiera del equipo!`
+              : "BUZZER LIBRE — ¡pica cualquiera del equipo!";
             statusClass = "open";
             statusIcon = <IconBolt size={18} />;
           } else if (isMyTurn) {
-            statusText = "¡TU TURNO! ¡PICA YA!";
+            statusText = isSteal ? `¡REBOTE (${reboundPts} pts)! ¡PICA YA!` : "¡TU TURNO! ¡PICA YA!";
             statusClass = "open";
             statusIcon = <IconBell size={18} />;
           } else {
             statusIcon = activeIsOffline ? <IconHand size={18} /> : <IconClock size={18} />;
             statusText = activeIsOffline
-              ? `Turno de ${activeMember?.name ?? "…"} (desconectado) — tomen el relevo`
-              : `Le toca picar a ${activeMember?.name ?? "…"}`;
+              ? `${isSteal ? `Rebote (${reboundPts} pts) · ` : ""}Turno de ${activeMember?.name ?? "…"} (desconectado) — tomen el relevo`
+              : `${isSteal ? `Rebote (${reboundPts} pts) · ` : ""}Le toca picar a ${activeMember?.name ?? "…"}`;
           }
           break;
         case "answering":

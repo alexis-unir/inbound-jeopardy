@@ -195,7 +195,6 @@ export async function POST(req: Request) {
 
       case "judge": {
         const correct: boolean = !!body.correct;
-        const halfValue: boolean = !!body.halfValue;
         const st = await getState();
         const id = st.current_question_id;
         if (!id) return NextResponse.json({ error: "No hay pregunta activa" }, { status: 400 });
@@ -223,11 +222,12 @@ export async function POST(req: Request) {
         }
 
         const isTiebreaker = q.kind === "tiebreaker";
+        const isSteal = !isTiebreaker && st.locked_out.length >= 1;
+        const effectiveValue = isSteal ? Math.round(q.value / 2) : q.value;
 
         if (correct) {
           if (!isTiebreaker) {
-            const pts = halfValue ? Math.round(q.value / 2) : q.value;
-            await addScore(teamId, pts);
+            await addScore(teamId, effectiveValue);
           }
           await setState({
             phase: "revealed",
@@ -238,7 +238,7 @@ export async function POST(req: Request) {
           });
         } else {
           if (!isTiebreaker) {
-            await addScore(teamId, -q.value);
+            await addScore(teamId, -effectiveValue);
           }
           const locked = [...st.locked_out, teamId];
           const activeTeams = getActiveTeams(await getTeams(), st.round);

@@ -1,8 +1,80 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { IconStar, IconTrophy } from "./icons";
 import { BOARD_CATS, BOARD_ROWS, CATEGORIES_SHORT, QUESTIONS, rowValue, type RoundNum } from "./questions";
 import type { GameState, Team } from "./types";
+
+function ScoreCard({ team, highlight }: { team: Team; highlight: boolean }) {
+  const [displayScore, setDisplayScore] = useState(team.score);
+  const [deltaBadge, setDeltaBadge] = useState<{ id: number; delta: number } | null>(null);
+  const prevScoreRef = useRef<number | null>(null);
+  const displayRef = useRef(team.score);
+
+  useEffect(() => {
+    if (prevScoreRef.current === null) {
+      prevScoreRef.current = team.score;
+      displayRef.current = team.score;
+      setDisplayScore(team.score);
+      return;
+    }
+    const prev = prevScoreRef.current;
+    const next = team.score;
+    if (prev === next) return;
+
+    prevScoreRef.current = next;
+    const delta = next - prev;
+    const id = Date.now() + Math.random();
+    setDeltaBadge({ id, delta });
+    const hideTimer = window.setTimeout(() => {
+      setDeltaBadge((cur) => (cur?.id === id ? null : cur));
+    }, 1450);
+
+    const startVal = displayRef.current;
+    const duration = 620;
+    const startTime = performance.now();
+    let raf = 0;
+
+    const step = (now: number) => {
+      const p = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      const val = Math.round(startVal + (next - startVal) * eased);
+      displayRef.current = val;
+      setDisplayScore(val);
+      if (p < 1) {
+        raf = requestAnimationFrame(step);
+      } else {
+        displayRef.current = next;
+        setDisplayScore(next);
+      }
+    };
+    raf = requestAnimationFrame(step);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(hideTimer);
+    };
+  }, [team.score]);
+
+  const popClass = deltaBadge ? (deltaBadge.delta > 0 ? " score-up" : " score-down") : "";
+
+  return (
+    <div className={`score-card${highlight ? " highlight" : ""}${popClass}`}>
+      {deltaBadge && (
+        <span
+          key={deltaBadge.id}
+          className={`score-delta tabular ${deltaBadge.delta > 0 ? "pos" : "neg"}`}
+        >
+          {deltaBadge.delta > 0 ? `+${deltaBadge.delta}` : deltaBadge.delta}
+        </span>
+      )}
+      <div className="team-name">{team.name}</div>
+      <div className={`team-score${displayScore < 0 ? " negative" : ""}`}>
+        {displayScore}
+      </div>
+    </div>
+  );
+}
 
 export function Scoreboard({
   teams,
@@ -16,15 +88,7 @@ export function Scoreboard({
   return (
     <div className="scoreboard">
       {teams.map((t) => (
-        <div
-          key={t.id}
-          className={`score-card${t.id === highlightId ? " highlight" : ""}`}
-        >
-          <div className="team-name">{t.name}</div>
-          <div className={`team-score${t.score < 0 ? " negative" : ""}`}>
-            {t.score}
-          </div>
-        </div>
+        <ScoreCard key={t.id} team={t} highlight={t.id === highlightId} />
       ))}
     </div>
   );
@@ -35,11 +99,13 @@ export function Board({
   onCellClick,
   showDD,
   dailyDoubles,
+  closingQid,
 }: {
   state: GameState;
   onCellClick?: (questionId: string) => void;
   showDD?: boolean;
   dailyDoubles?: string[];
+  closingQid?: string | null;
 }) {
   const round = state.round as RoundNum;
   const rows = Array.from({ length: BOARD_ROWS }, (_, i) => i + 1);
@@ -61,12 +127,14 @@ export function Board({
           const isActive = state.current_question_id === q.id;
           const isDD = showDD && dailyDoubles?.includes(q.id);
           const clickable = !!onCellClick && !used;
+          const isClosing = closingQid === q.id;
           return (
             <div
               key={q.id}
+              data-qid={q.id}
               className={`board-cell${used ? " used" : ""}${
                 clickable ? " clickable" : ""
-              }${isActive ? " active-cell" : ""}`}
+              }${isActive ? " active-cell" : ""}${isClosing ? " cell-settling" : ""}`}
               onClick={clickable ? () => onCellClick!(q.id) : undefined}
               style={clickable ? { cursor: "pointer" } : undefined}
             >
